@@ -1,0 +1,127 @@
+import type { Database } from '~~/types/database.types'
+
+type ProductRow = Database['public']['Tables']['products']['Row']
+type ProductInsert = Database['public']['Tables']['products']['Insert']
+type ProductUpdate = Database['public']['Tables']['products']['Update']
+
+/** A product with its category and supplier names resolved, for list display. */
+export interface Product extends ProductRow {
+  category: { name: string } | null
+  supplier: { name: string } | null
+}
+
+/**
+ * Fields a caller may set when creating a product.
+ *
+ * current_stock is excluded on purpose. Stock is a ledger: the column is a
+ * cache the database maintains, and the guard trigger rejects any direct write
+ * to it. Leaving it out of the type turns that runtime rejection into a compile
+ * error, so the rule is discovered while writing the form rather than while
+ * receiving a delivery.
+ */
+export type ProductInput = Omit<
+  ProductInsert,
+  'id' | 'organization_id' | 'created_at' | 'current_stock'
+>
+
+export type ProductPatch = Omit<
+  ProductUpdate,
+  'id' | 'organization_id' | 'created_at' | 'current_stock'
+>
+
+/**
+ * Embedded relations are addressed by constraint name.
+ *
+ * products reaches categories and suppliers through COMPOSITE foreign keys that
+ * include organization_id, and it also has a plain FK to organizations. Naming
+ * the constraint leaves PostgREST nothing to guess at, and it keeps working if
+ * another path between the same two tables is ever added.
+ */
+const PRODUCT_SELECT = `
+  *,
+  category:categories!products_category_fkey(name),
+  supplier:suppliers!products_supplier_fkey(name)
+` as const
+
+export const useProducts = () => {
+  const supabase = useSupabaseClient<Database>()
+  const { organizationId } = useOrganization()
+
+  const {
+    data: products,
+    status,
+    error,
+    refresh
+  } = useEntityList<Product>('products', async () => {
+    const { data, error: queryError } = await supabase
+      .from('products')
+      .select(PRODUCT_SELECT)
+      .order('name', { ascending: true })
+
+    if (queryError) throw queryError
+    return (data ?? []) as unknown as Product[]
+  })
+
+  /** Products at or below their reorder point, computed client-side for badges and counts. */
+  const lowStockProducts = computed(() => products.value.filter((p) => needsReorder(p)))
+
+  /** Products with nothing on the shelf. */
+  const outOfStockProducts = computed(() => products.value.filter((p) => stockStatus(p) === 'out'))
+
+  function requireOrganization(): string {
+    const id = organizationId.value
+    if (!id) {
+      throw new DataAccessError('No organization is resolved yet, so nothing can be saved.')
+    }
+    return id
+  }
+
+  async function createProduct(input: ProductInput): Promise<Product> {
+    const created = await runMutation(
+      () =>
+        supabase
+          .from('products')
+          .insert({ ...input, organization_id: requireOrganization() })
+          .select(PRODUCT_SELECT)
+          .single(),
+      'Could not create the product.'
+    )
+    await refresh()
+    return created as unknown as Product
+  }
+
+  async function updateProduct(id: string, patch: ProductPatch): Promise<Product> {
+    const updated = await runMutation(
+      () => supabase.from('products').update(patch).eq('id', id).select(PRODUCT_SELECT).single(),
+      'Could not update the product.'
+    )
+    await refresh()
+    return updated as unknown as Product
+  }
+
+  /**
+   * Deleting a product that has ledger history fails at the database: the
+   * foreign key from inventory_transactions is ON DELETE RESTRICT, because an
+   * audit trail that can be erased by deleting the product is not an audit
+   * trail. Retiring products is a separate concern from deleting them.
+   */
+  async function deleteProduct(id: string): Promise<void> {
+    await runMutation(
+      () => supabase.from('products').delete().eq('id', id),
+      'Could not delete the product.'
+    )
+    await refresh()
+  }
+
+  return {
+    products,
+    lowStockProducts,
+    outOfStockProducts,
+    status,
+    error,
+    refresh,
+    createProduct,
+    updateProduct,
+    deleteProduct
+  }
+}

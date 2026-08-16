@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DataTableColumn } from '~/components/ui/DataTable.vue'
-import type { SupplierListItem } from '~/composables/useSuppliers'
+import type { Supplier } from '~/composables/useSuppliers'
 
 /**
  * Layer 2 verification surface, now assembled from the Layer 3 vocabulary.
@@ -62,15 +62,15 @@ const COLUMNS: DataTableColumn[] = [
         data-testid="supplier-table"
       >
         <template #cell-name="{ row }">
-          <span class="font-medium text-slate-900">{{ (row as SupplierListItem).name }}</span>
+          <span class="font-medium text-slate-900">{{ (row as Supplier).name }}</span>
         </template>
         <template #cell-contact="{ row }">
-          {{ (row as SupplierListItem).contact || '—' }}
+          {{ (row as Supplier).contact || '—' }}
         </template>
         <template #cell-order_method="{ row }">
           {{
-            (row as SupplierListItem).order_method
-              ? ORDER_METHOD_LABELS[(row as SupplierListItem).order_method!]
+            (row as Supplier).order_method
+              ? ORDER_METHOD_LABELS[(row as Supplier).order_method!]
               : '—'
           }}
         </template>
