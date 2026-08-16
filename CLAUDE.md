@@ -26,6 +26,16 @@ Do not introduce other frameworks, state libraries, or infrastructure without as
 
 ---
 
+## Known tradeoffs
+
+Accepted deliberately. Don't "fix" these without a reason that has changed.
+
+- **`AppIcon` inlines Lucide paths rather than using Nuxt Icon.** `<UIcon>` renders an empty `<svg>` during SSR in this version combination — re-verified in Layer 3, with `icon.mode: 'svg'` already set, and it still logs `failed to load icon`. `AppIcon` is not a stylistic preference; swapping it for `<UIcon>` brings back blank icons on first paint. Its name union is typed, so a mistyped icon fails the build.
+- **~45KB of unused icon data ships.** `@nuxt/ui` pulls in `@nuxt/icon`, which bundles 43 icons for Nuxt UI's own components. Nothing in the app renders them. Trimmable via `ui.icons` in `app.config.ts` if it ever matters; not worth touching mid-build.
+- **`@nuxt/ui` is carried mostly for theming.** Only `<UApp>` is used — the component vocabulary is hand-rolled in `app/components/ui/`. Nuxt UI also brings 17 tiptap packages as hard dependencies. Dropping it means re-pointing the `--ui-color-*` variables: contained, but a stack decision to take deliberately rather than incidentally.
+
+---
+
 ## Architecture & conventions
 
 - **Data access lives in composables, one per entity:** `useProducts`, `useSuppliers`, `useOrders`, `useInventory`, `useCounts`. Components never write raw Supabase queries — they call composables.
