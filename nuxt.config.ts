@@ -33,7 +33,10 @@ export default defineNuxtConfig({
       // loop on the login page itself.
       callback: '/confirm',
 
-      exclude: [],
+      // The component showcase is a development-only route that renders from
+      // fabricated values, so it needs no session. The page itself throws a 404
+      // when not in dev, which is what keeps it out of production.
+      exclude: ['/_ui'],
 
       // Remember where the user was heading so sign-in returns them there
       // instead of always dumping them on the home page.
