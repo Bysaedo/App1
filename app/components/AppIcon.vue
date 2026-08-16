@@ -1,8 +1,12 @@
-<script setup lang="ts">
+<script lang="ts">
 /**
  * Tiny static icon set — Lucide paths inlined directly (MIT licensed, lucide.dev).
  * Avoids @nuxt/icon's runtime fetch entirely: no network/API call, always renders,
  * zero extra dependency. Add more icons here as needed.
+ *
+ * Declared in a plain <script> block rather than <script setup> so the name union
+ * can be exported. Every component that takes an icon prop imports it, which is
+ * what turns a mistyped icon name into a build error instead of a blank square.
  */
 const ICONS = {
   house:
@@ -22,10 +26,28 @@ const ICONS = {
   'building-2':
     '<path d="M10 12h4m-4-4h4m0 13v-3a2 2 0 0 0-4 0v3"/><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"/><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>',
   'refresh-cw':
-    '<path d="M3 12a9 9 0 0 1 9-9a9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5m5 4a9 9 0 0 1-9 9a9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'
+    '<path d="M3 12a9 9 0 0 1 9-9a9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5m5 4a9 9 0 0 1-9 9a9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  'chevron-down': '<path d="m6 9l6 6l6-6"/>',
+  plus: '<path d="M5 12h14m-7-7v14"/>',
+  inbox:
+    '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/>',
+  'loader-circle': '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  pencil:
+    '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4"/>',
+  'trash-2':
+    '<path d="M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>',
+  'triangle-alert':
+    '<path d="m21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01"/>'
 } as const
 
-const props = defineProps<{ name: keyof typeof ICONS }>()
+export type AppIconName = keyof typeof ICONS
+
+export const APP_ICON_NAMES = Object.keys(ICONS) as AppIconName[]
+</script>
+
+<script setup lang="ts">
+const props = defineProps<{ name: AppIconName }>()
 </script>
 
 <template>
