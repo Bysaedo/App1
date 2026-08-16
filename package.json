@@ -9,6 +9,10 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxi typecheck",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:db": "vitest run tests/db",
+    "test:watch": "vitest",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
@@ -53,6 +57,7 @@
     "@iconify-json/lucide": "^1.2.123",
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.9.6",
+    "vitest": "^4.1.10",
     "vue-tsc": "^3.3.10"
   }
 }
