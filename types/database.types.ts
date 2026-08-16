@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.15"
-  }
   graphql_public: {
     Tables: {
       [_ in never]: never
@@ -422,6 +417,32 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_count: {
+        Args: {
+          p_counted_at?: string
+          p_counts: Json
+          p_organization_id: string
+        }
+        Returns: Json
+      }
+      confirm_delivery: {
+        Args: { p_lines: Json; p_purchase_order_id: string }
+        Returns: Json
+      }
+      generate_suggested_order: {
+        Args: { p_organization_id: string }
+        Returns: {
+          current_stock: number
+          par_max: number
+          par_min: number
+          product_id: string
+          product_name: string
+          stock_unit: string
+          suggested_qty: number
+          supplier_id: string
+          supplier_name: string
+        }[]
+      }
       recalculate_all_stock: { Args: never; Returns: undefined }
       user_organization_ids: { Args: never; Returns: string[] }
     }
@@ -559,3 +580,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+
