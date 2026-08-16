@@ -4,105 +4,132 @@
 /**
  * Brand tokens — KitchenOps design system (see /CLAUDE.md → Design system).
  *
- * Where the brand guide gives an exact hex (tint / base / dark), we anchor
- * that shade exactly. Tailwind's utility classes and Nuxt UI's components
- * (buttons, badges, hover/active states, ...) need a full 50-950 scale per
- * color, which the guide doesn't specify — those in-between shades are
- * mathematically derived with color-mix() from the nearest brand anchor,
- * not invented by hand. They're marked "derived" below.
+ * Shades marked "brand" are the exact hex values the brand guide specifies.
+ * Every other step is derived from the nearest brand anchor by mixing in oklab
+ * (perceptually even, so the ramp doesn't band), then resolved to a concrete
+ * hex here rather than left as a live color-mix().
+ *
+ * Resolving them matters: the WCAG audit below is run against these exact
+ * values. Left as color-mix(), changing a brand anchor would silently shift
+ * every derived shade and could break contrast with nothing to notice it.
+ * Concrete values force a deliberate regeneration and re-audit instead.
+ *
+ * ---------------------------------------------------------------------------
+ * CONTRAST RULES — the parts that are not free choices (WCAG 2.1 AA)
+ *
+ *   Secondary buttons use teal-600, NOT teal-500.
+ *     White on teal-500 is 4.16:1 — below the 4.5:1 needed for normal text.
+ *     White on teal-600 is 6.10:1. teal-500 stays in the palette for tints
+ *     and accents, but must never carry white text at body size.
+ *
+ *   Interactive control borders (input, select) use slate-500.
+ *     WCAG 1.4.11 wants 3:1 for the boundary that identifies a control.
+ *     slate-300 is 1.30:1 and slate-400 is 2.44:1 — both too light. slate-500
+ *     is 5.22:1. Heavier than the current fashion, and the right call for a
+ *     golf-course bar where sunlight readability is a stated goal.
+ *
+ *   Decorative borders (cards, table hairlines) may stay slate-200/300.
+ *     1.4.11 governs boundaries that identify a control; a divider identifies
+ *     nothing, so the light hairline look is kept where it costs nothing.
+ *
+ *   Placeholder text uses slate-500, not slate-400.
+ *     Placeholders carry information, so they need 4.5:1. slate-400 is 2.44:1.
+ *     slate-400 is the disabled token, and disabled controls are explicitly
+ *     exempt from contrast minimums.
+ *
+ *   Status text on its own tint uses the 700 step (7.4:1 – 10.2:1).
+ * ---------------------------------------------------------------------------
  */
 @theme static {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
 
-  /* Primary — Harbor Blue */
+  /* Primary — Harbor Blue. Also the "on order" status blue. */
   --color-harbor-50: #e7f1f7; /* brand tint */
-  --color-harbor-100: color-mix(in oklab, var(--color-harbor-500) 20%, white);
-  --color-harbor-200: color-mix(in oklab, var(--color-harbor-500) 40%, white); /* derived */
-  --color-harbor-300: color-mix(in oklab, var(--color-harbor-500) 60%, white); /* derived */
-  --color-harbor-400: color-mix(in oklab, var(--color-harbor-500) 80%, white); /* derived */
+  --color-harbor-100: #d1dee8;
+  --color-harbor-200: #a3bed1;
+  --color-harbor-300: #779eba;
+  --color-harbor-400: #497fa3;
   --color-harbor-500: #10618c; /* brand base */
   --color-harbor-600: #0c4d70; /* brand dark */
-  --color-harbor-700: color-mix(in oklab, var(--color-harbor-600) 85%, black); /* derived */
-  --color-harbor-800: color-mix(in oklab, var(--color-harbor-600) 70%, black); /* derived */
-  --color-harbor-900: color-mix(in oklab, var(--color-harbor-600) 55%, black); /* derived */
-  --color-harbor-950: color-mix(in oklab, var(--color-harbor-600) 40%, black); /* derived */
+  --color-harbor-700: #073c59;
+  --color-harbor-800: #042c43;
+  --color-harbor-900: #021d2e;
+  --color-harbor-950: #010f1a;
 
-  /* Secondary — Teal */
+  /* Secondary — Teal. See contrast rules: white text needs 600 or darker. */
   --color-teal-50: #e4f4f2; /* brand tint */
-  --color-teal-100: color-mix(in oklab, var(--color-teal-500) 20%, white); /* derived */
-  --color-teal-200: color-mix(in oklab, var(--color-teal-500) 40%, white); /* derived */
-  --color-teal-300: color-mix(in oklab, var(--color-teal-500) 60%, white); /* derived */
-  --color-teal-400: color-mix(in oklab, var(--color-teal-500) 80%, white); /* derived */
+  --color-teal-100: #d5e7e5;
+  --color-teal-200: #acd0cc;
+  --color-teal-300: #81b9b3;
+  --color-teal-400: #54a29b;
   --color-teal-500: #0e8b84; /* brand base */
   --color-teal-600: #0a6e68; /* brand dark */
-  --color-teal-700: color-mix(in oklab, var(--color-teal-600) 85%, black); /* derived */
-  --color-teal-800: color-mix(in oklab, var(--color-teal-600) 70%, black); /* derived */
-  --color-teal-900: color-mix(in oklab, var(--color-teal-600) 55%, black); /* derived */
-  --color-teal-950: color-mix(in oklab, var(--color-teal-600) 40%, black); /* derived */
+  --color-teal-700: #065752;
+  --color-teal-800: #03413e;
+  --color-teal-900: #022d2a;
+  --color-teal-950: #011918;
 
   /* Status — success / in stock */
   --color-success-50: #e4f3ea; /* brand tint */
-  --color-success-100: color-mix(in oklab, var(--color-success-500) 20%, white); /* derived */
-  --color-success-200: color-mix(in oklab, var(--color-success-500) 40%, white); /* derived */
-  --color-success-300: color-mix(in oklab, var(--color-success-500) 60%, white); /* derived */
-  --color-success-400: color-mix(in oklab, var(--color-success-500) 80%, white); /* derived */
+  --color-success-100: #d7e8dd;
+  --color-success-200: #b0d2bb;
+  --color-success-300: #88bb9a;
+  --color-success-400: #5fa57a;
   --color-success-500: #2f8f5b; /* brand base */
-  --color-success-600: color-mix(in oklab, var(--color-success-500) 85%, black); /* derived */
-  --color-success-700: color-mix(in oklab, var(--color-success-500) 70%, black); /* derived */
-  --color-success-800: color-mix(in oklab, var(--color-success-500) 55%, black); /* derived */
-  --color-success-900: color-mix(in oklab, var(--color-success-500) 40%, black); /* derived */
-  --color-success-950: color-mix(in oklab, var(--color-success-500) 25%, black); /* derived */
+  --color-success-600: #247248;
+  --color-success-700: #195735;
+  --color-success-800: #0f3c24;
+  --color-success-900: #062413;
+  --color-success-950: #010e05;
 
   /* Status — warning / low stock */
   --color-warning-50: #fbf0dd; /* brand tint */
-  --color-warning-100: color-mix(in oklab, var(--color-warning-500) 20%, white); /* derived */
-  --color-warning-200: color-mix(in oklab, var(--color-warning-500) 40%, white); /* derived */
-  --color-warning-300: color-mix(in oklab, var(--color-warning-500) 60%, white); /* derived */
-  --color-warning-400: color-mix(in oklab, var(--color-warning-500) 80%, white); /* derived */
+  --color-warning-100: #f5e5d5;
+  --color-warning-200: #eacbab;
+  --color-warning-300: #dfb180;
+  --color-warning-400: #d39753;
   --color-warning-500: #c67c12; /* brand base */
-  --color-warning-600: color-mix(in oklab, var(--color-warning-500) 85%, black); /* derived */
-  --color-warning-700: color-mix(in oklab, var(--color-warning-500) 70%, black); /* derived */
-  --color-warning-800: color-mix(in oklab, var(--color-warning-500) 55%, black); /* derived */
-  --color-warning-900: color-mix(in oklab, var(--color-warning-500) 40%, black); /* derived */
-  --color-warning-950: color-mix(in oklab, var(--color-warning-500) 25%, black); /* derived */
+  --color-warning-600: #9f630c;
+  --color-warning-700: #7a4a07;
+  --color-warning-800: #563303;
+  --color-warning-900: #351e01;
+  --color-warning-950: #170a00;
 
   /* Status — danger / out / destructive */
   --color-danger-50: #fbe7e5; /* brand tint */
-  --color-danger-100: color-mix(in oklab, var(--color-danger-500) 20%, white); /* derived */
-  --color-danger-200: color-mix(in oklab, var(--color-danger-500) 40%, white); /* derived */
-  --color-danger-300: color-mix(in oklab, var(--color-danger-500) 60%, white); /* derived */
-  --color-danger-400: color-mix(in oklab, var(--color-danger-500) 80%, white); /* derived */
+  --color-danger-100: #f7d9d4;
+  --color-danger-200: #edb4ab;
+  --color-danger-300: #e18e82;
+  --color-danger-400: #d2675a;
   --color-danger-500: #c13b31; /* brand base */
-  --color-danger-600: color-mix(in oklab, var(--color-danger-500) 85%, black); /* derived */
-  --color-danger-700: color-mix(in oklab, var(--color-danger-500) 70%, black); /* derived */
-  --color-danger-800: color-mix(in oklab, var(--color-danger-500) 55%, black); /* derived */
-  --color-danger-900: color-mix(in oklab, var(--color-danger-500) 40%, black); /* derived */
-  --color-danger-950: color-mix(in oklab, var(--color-danger-500) 25%, black); /* derived */
+  --color-danger-600: #9b2e25;
+  --color-danger-700: #77211a;
+  --color-danger-800: #541510;
+  --color-danger-900: #340906;
+  --color-danger-950: #170202;
 
-  /* Neutrals — cool slate (brand guide gives this ramp directly, light to dark) */
+  /* Neutrals — cool slate. The brand guide names each step it specifies. */
   --color-slate-50: #ffffff; /* surface */
   --color-slate-100: #f5f8fa; /* page bg */
   --color-slate-200: #eaeff1; /* hairline */
-  --color-slate-300: #dce3e7; /* border */
+  --color-slate-300: #dce3e7; /* border (decorative only) */
   --color-slate-400: #9ba8af; /* disabled */
-  --color-slate-500: #5e6f79; /* muted */
+  --color-slate-500: #5e6f79; /* muted — also placeholder + control borders */
   --color-slate-600: #37474f; /* body */
-  --color-slate-700: color-mix(
-    in oklab,
-    var(--color-slate-600) 60%,
-    var(--color-slate-900) 40%
-  ); /* derived */
-  --color-slate-800: color-mix(
-    in oklab,
-    var(--color-slate-600) 25%,
-    var(--color-slate-900) 75%
-  ); /* derived */
+  --color-slate-700: #2a3942;
+  --color-slate-800: #1f2e37;
   --color-slate-900: #17262f; /* ink */
-  --color-slate-950: color-mix(in oklab, var(--color-slate-900) 85%, black); /* derived */
+  --color-slate-950: #101c24;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+  }
+
+  /* Inter's tabular figures keep numeric table columns aligned digit-to-digit,
+     which is what makes a right-aligned quantity column scannable. */
+  .tabular-figures {
+    font-variant-numeric: tabular-nums;
   }
 }
