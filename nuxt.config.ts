@@ -20,10 +20,25 @@ export default defineNuxtConfig({
     // The anon/publishable key is the only one the browser ever sees; RLS is what
     // actually protects the data.
     //
-    // redirect: false because there are no auth flows yet (Layer 1 is schema only).
-    // Left on, the module would bounce every route to /login. Turn this back on
-    // when auth lands, and set the redirect options then.
-    redirect: false,
+    // Global route protection. The module registers a route middleware that
+    // redirects anyone without a session to `login`. It reads the session from
+    // cookies, so it works during SSR as well as on the client.
+    redirect: true,
+    redirectOptions: {
+      login: '/login',
+
+      // Only used by magic-link / OAuth flows, which we don't use — sign-in is
+      // email + password. Listed because the module auto-excludes this path
+      // (alongside `login`) from protection, which is what prevents a redirect
+      // loop on the login page itself.
+      callback: '/confirm',
+
+      exclude: [],
+
+      // Remember where the user was heading so sign-in returns them there
+      // instead of always dumping them on the home page.
+      saveRedirectToCookie: true
+    },
 
     // Types generated from the real schema by `npm run db:types`. This makes
     // useSupabaseClient() aware of every table and column, so a typo in a column

@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "dev:local": "nuxt dev --dotenv .env.local"
   },
   "dependencies": {
     "@nuxt/eslint": "^1.17.0",
