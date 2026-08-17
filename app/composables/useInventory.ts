@@ -161,7 +161,10 @@ export const useInventory = () => {
    * against the ledger and writes that — sending the counted quantity as a
    * transaction would add it on top of existing stock instead of reconciling.
    */
-  async function applyCount(entries: CountEntry[], countedAt?: Date): Promise<ApplyCountResult> {
+  async function applyCount(
+    entries: CountEntry[],
+    options: { countedAt?: Date; refetch?: boolean } = {}
+  ): Promise<ApplyCountResult> {
     if (!entries.length) {
       throw new DataAccessError('A count needs at least one product.')
     }
@@ -172,12 +175,14 @@ export const useInventory = () => {
           p_organization_id: requireOrganization(),
           p_counts:
             entries as unknown as Database['public']['Functions']['apply_count']['Args']['p_counts'],
-          ...(countedAt ? { p_counted_at: countedAt.toISOString() } : {})
+          ...(options.countedAt ? { p_counted_at: options.countedAt.toISOString() } : {})
         }),
       'Could not apply the count.'
     )
 
-    await refresh()
+    // `refetch: false` for the inline editor, which batches many counts during a
+    // shelf walk and reconciles once at the end rather than after each batch.
+    if (options.refetch !== false) await refresh()
     return result as unknown as ApplyCountResult
   }
 

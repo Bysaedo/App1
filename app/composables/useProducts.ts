@@ -96,12 +96,24 @@ export const useProducts = () => {
     return created as unknown as Product
   }
 
-  async function updateProduct(id: string, patch: ProductPatch): Promise<Product> {
+  /**
+   * `refetch: false` skips reloading the whole list afterwards.
+   *
+   * The inline editor needs it: a weekly count is sixty edits, and refetching
+   * every product after each one would be sixty full reloads of a 309-row list.
+   * It reconciles once when the typing stops instead. Callers that change one
+   * product and want the list current — the product form — keep the default.
+   */
+  async function updateProduct(
+    id: string,
+    patch: ProductPatch,
+    options: { refetch?: boolean } = {}
+  ): Promise<Product> {
     const updated = await runMutation(
       () => supabase.from('products').update(patch).eq('id', id).select(PRODUCT_SELECT).single(),
       'Could not update the product.'
     )
-    await refresh()
+    if (options.refetch !== false) await refresh()
     return updated as unknown as Product
   }
 
