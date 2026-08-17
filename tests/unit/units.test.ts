@@ -8,6 +8,8 @@ import {
   itemsToStock,
   stockToPours,
   poursToStock,
+  describeUnit,
+  isLiquorCategoryName,
   type ProductUnitFields
 } from '../../app/utils/units'
 
@@ -165,5 +167,34 @@ describe('stockToPours', () => {
   it('returns zero pours for zero stock', () => {
     const gin = product({ bottle_size_ml: 750, pour_size_oz: 1.5 })
     expect(stockToPours(gin, 0)).toBe(0)
+  })
+})
+
+describe('describeUnit', () => {
+  it('reads the bare unit when there is nothing else', () => {
+    expect(describeUnit(product({ stock_unit: 'can' }))).toBe('can')
+  })
+
+  it('includes the pack size', () => {
+    expect(describeUnit(product({ stock_unit: 'bag', pack_size: 8 }))).toBe('bag of 8')
+  })
+
+  it('includes bottle and pour sizes for liquor', () => {
+    expect(
+      describeUnit(product({ stock_unit: 'bottle', bottle_size_ml: 750, pour_size_oz: 1.5 }))
+    ).toBe('bottle · 750ml · 1.5oz pour')
+  })
+})
+
+describe('isLiquorCategoryName', () => {
+  it('matches the categories the pilot sheet actually uses', () => {
+    expect(isLiquorCategoryName('Liquor- Big bottles')).toBe(true)
+    expect(isLiquorCategoryName('Liquor- Shooters')).toBe(true)
+  })
+
+  it('does not match the rest', () => {
+    for (const name of ['Beer', 'Snacks', 'Soda- Indiv.', 'Dry storage', null, undefined]) {
+      expect(isLiquorCategoryName(name), String(name)).toBe(false)
+    }
   })
 })

@@ -108,3 +108,33 @@ export function poursToStock(product: ProductUnitFields, pours: number): number 
   if (perBottle === null) return null
   return itemsToStock(product, pours / perBottle)
 }
+
+/**
+ * How a product's packaging reads in a list: "bag of 8", "bottle · 750ml".
+ *
+ * Presentational, but it lives here because it is the same product fields the
+ * conversions above read, and a second place that interprets pack_size is a
+ * second place to get it wrong.
+ */
+export function describeUnit(product: ProductUnitFields): string {
+  const parts: string[] = [product.stock_unit]
+
+  if (isUsable(product.pack_size)) parts[0] = `${product.stock_unit} of ${product.pack_size}`
+  if (isUsable(product.bottle_size_ml)) parts.push(`${product.bottle_size_ml}ml`)
+  if (isUsable(product.pour_size_oz)) parts.push(`${product.pour_size_oz}oz pour`)
+
+  return parts.join(' · ')
+}
+
+/**
+ * Whether a category is liquor, and so should collect bottle and pour sizes.
+ *
+ * Matched on the category's name because that is the only signal the data
+ * carries — the pilot's sheet names them "Liquor- Big bottles" and "Liquor-
+ * Shooters". A flag on the category would be sturdier, but adding one would be
+ * schema work this slice does not call for.
+ */
+export function isLiquorCategoryName(name: string | null | undefined): boolean {
+  if (!name) return false
+  return /\b(liquor|spirit|whisk|vodka|gin|rum|tequila)/i.test(name)
+}
