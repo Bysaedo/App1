@@ -4,10 +4,16 @@ type ProductRow = Database['public']['Tables']['products']['Row']
 type ProductInsert = Database['public']['Tables']['products']['Insert']
 type ProductUpdate = Database['public']['Tables']['products']['Update']
 
-/** A product with its category and supplier names resolved, for list display. */
+/**
+ * A product with its category and supplier resolved, for list display.
+ *
+ * The category carries parent_id so the list can filter by top-level area
+ * (Drinks / Food / Dry storage) while still grouping by the sub-group a product
+ * actually belongs to.
+ */
 export interface Product extends ProductRow {
-  category: { name: string } | null
-  supplier: { name: string } | null
+  category: { id: string; name: string; parent_id: string | null } | null
+  supplier: { id: string; name: string } | null
 }
 
 /**
@@ -39,8 +45,8 @@ export type ProductPatch = Omit<
  */
 const PRODUCT_SELECT = `
   *,
-  category:categories!products_category_fkey(name),
-  supplier:suppliers!products_supplier_fkey(name)
+  category:categories!products_category_fkey(id, name, parent_id),
+  supplier:suppliers!products_supplier_fkey(id, name)
 ` as const
 
 export const useProducts = () => {

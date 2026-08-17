@@ -15,7 +15,7 @@ export interface DataTableColumn {
 }
 </script>
 
-<script setup lang="ts" generic="T extends Record<string, unknown>">
+<script setup lang="ts" generic="T extends object">
 /**
  * Desktop-first data table that collapses to stacked cards below `md`.
  *
@@ -37,6 +37,11 @@ withDefaults(
     rowKey?: string
     /** Screen-reader description of the table's purpose. */
     caption?: string
+    /**
+     * Extra classes per row, e.g. to flag stock state. Status colour must always
+     * accompany a label in the row itself — a tint alone is not a signal.
+     */
+    rowClass?: (row: T) => string | undefined
   }>(),
   { rowKey: 'id' }
 )
@@ -51,6 +56,18 @@ defineSlots<{
 function alignOf(column: DataTableColumn) {
   const right = column.align === 'right' || (column.numeric && column.align !== 'left')
   return right ? 'md:text-right' : 'md:text-left'
+}
+
+/**
+ * Reads a column off a row.
+ *
+ * The cast lives here rather than inline in the template on purpose: a
+ * `Record<string, unknown>` cast inside an attribute contains a `>`, which the
+ * template parser reads as the end of the tag. It typechecks and it renders,
+ * and then Prettier cannot parse the file at all.
+ */
+function cellValue(row: T, key: string): unknown {
+  return (row as Record<string, unknown>)[key]
 }
 </script>
 
@@ -92,8 +109,9 @@ function alignOf(column: DataTableColumn) {
       <tbody class="block md:table-row-group md:divide-y md:divide-slate-200">
         <tr
           v-for="row in rows"
-          :key="String(row[rowKey])"
+          :key="String(cellValue(row, rowKey))"
           class="mb-3 block rounded-lg border border-slate-200 bg-white px-4 py-2 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:px-0 md:py-0 md:transition-colors md:hover:bg-slate-100"
+          :class="rowClass?.(row)"
         >
           <td
             v-for="column in columns"
@@ -108,8 +126,8 @@ function alignOf(column: DataTableColumn) {
               class="min-w-0 text-right text-slate-900 md:text-inherit"
               :class="[column.numeric && 'tabular-figures', alignOf(column)]"
             >
-              <slot :name="`cell-${column.key}`" :row="row" :value="row[column.key]">
-                {{ row[column.key] }}
+              <slot :name="`cell-${column.key}`" :row="row" :value="cellValue(row, column.key)">
+                {{ cellValue(row, column.key) }}
               </slot>
             </span>
           </td>
