@@ -14,6 +14,18 @@ useHead({ title: 'Inventory · KitchenOps' })
 
 const { products, status, error, refresh } = useProducts()
 
+/**
+ * Inline editing of the three numbers changed most often.
+ *
+ * Everything below reads through `edit.merged(product)` rather than the fetched
+ * row, so a typed figure drives the badge and the low-stock tint immediately —
+ * seeing an amber row turn green is the confirmation that the number landed.
+ */
+const edit = useInventoryEditor()
+// Destructured so the template reads these as plain values; they are refs, so
+// reactivity survives the destructuring.
+const { unsavedCount, failedCount, isSaving } = edit
+
 const search = ref('')
 /** null = every area. */
 const areaFilter = ref<string | null>(null)
@@ -73,15 +85,28 @@ const groups = computed(() => {
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
 })
 
-const lowCount = computed(() => filtered.value.filter((p) => stockStatus(p) === 'low').length)
-const outCount = computed(() => filtered.value.filter((p) => stockStatus(p) === 'out').length)
+// Counted from the edited values, so the header line moves with the badges.
+const lowCount = computed(
+  () => filtered.value.filter((p) => stockStatus(edit.merged(p)) === 'low').length
+)
+const outCount = computed(
+  () => filtered.value.filter((p) => stockStatus(edit.merged(p)) === 'out').length
+)
 
+/**
+ * Par is two columns rather than one "6 – 12" cell.
+ *
+ * A single cell reads more tidily, but the minimum and the maximum are edited
+ * independently and many products have neither filled in yet. Splitting them
+ * gives each its own place to type and its own keyboard column.
+ */
 const COLUMNS: DataTableColumn[] = [
   { key: 'name', label: 'Product' },
   { key: 'unit', label: 'Unit' },
   { key: 'supplier', label: 'Supplier' },
   { key: 'current_stock', label: 'On hand', numeric: true },
-  { key: 'par', label: 'Par', numeric: true },
+  { key: 'par_min', label: 'Par min', numeric: true },
+  { key: 'par_max', label: 'Par max', numeric: true },
   { key: 'status', label: 'Status', align: 'right' }
 ]
 
@@ -90,15 +115,10 @@ const COLUMNS: DataTableColumn[] = [
  * row — colour is a second cue on top of words, never the only one.
  */
 function rowClass(product: Product): string | undefined {
-  const state = stockStatus(product)
+  const state = stockStatus(edit.merged(product))
   if (state === 'out') return 'bg-danger-50/60'
   if (state === 'low') return 'bg-warning-50/60'
   return undefined
-}
-
-function parRange(product: Product): string {
-  if (product.par_min === null && product.par_max === null) return '—'
-  return `${product.par_min ?? '—'} – ${product.par_max ?? '—'}`
 }
 </script>
 
@@ -203,7 +223,52 @@ function parRange(product: Product): string {
           <span v-if="outCount && lowCount">, </span>
           <span v-if="lowCount" class="font-medium text-warning-700">{{ lowCount }} low</span>
         </template>
+        <span class="hidden md:inline">
+          · Type in the On hand or Par columns; Tab moves down, Escape undoes.
+        </span>
       </p>
+
+      <!--
+        Sticky so it stays in view during a shelf walk. Per-row ticks answer
+        "did that one save?"; this answers "is anything still outstanding?"
+        without scrolling 309 rows to find out.
+      -->
+      <div
+        v-if="unsavedCount > 0 || isSaving"
+        class="sticky top-2 z-10 mt-3 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm shadow-sm"
+        :class="
+          failedCount > 0
+            ? 'border-danger-200 bg-danger-50 text-danger-700'
+            : 'border-slate-200 bg-white text-slate-600'
+        "
+        role="status"
+      >
+        <template v-if="failedCount > 0">
+          <AppIcon name="circle-alert" class="size-4 shrink-0" />
+          <span class="font-medium">
+            {{ failedCount }}
+            {{ failedCount === 1 ? 'edit' : 'edits' }} didn't save
+          </span>
+          <span class="text-danger-700">Your numbers are still on screen.</span>
+          <UiButton size="sm" variant="outline" icon="refresh-cw" @click="edit.retryFailed()">
+            Try again
+          </UiButton>
+        </template>
+
+        <template v-else-if="isSaving">
+          <AppIcon name="loader-circle" class="size-4 shrink-0 animate-spin" />
+          <span>Saving…</span>
+        </template>
+
+        <template v-else>
+          <span class="size-1.5 rounded-full bg-slate-400"></span>
+          <span>
+            {{ unsavedCount }}
+            {{ unsavedCount === 1 ? 'change' : 'changes' }} waiting to save
+          </span>
+          <UiButton size="sm" variant="ghost" @click="edit.flush()">Save now</UiButton>
+        </template>
+      </div>
 
       <!-- Search or filter matched nothing -->
       <UiEmptyState
@@ -256,10 +321,47 @@ function parRange(product: Product): string {
               {{ (row as Product).supplier?.name ?? '—' }}
             </template>
 
-            <template #cell-par="{ row }">{{ parRange(row as Product) }}</template>
+            <template #cell-current_stock="{ row }">
+              <InlineNumberCell
+                :model-value="edit.valueFor(row as Product, 'current_stock')"
+                column="current_stock"
+                :label="`On hand for ${(row as Product).name}`"
+                :min="0"
+                :step="0.25"
+                @commit="edit.commit(row as Product, 'current_stock', $event)"
+                @cancel="edit.cancel(row as Product, 'current_stock')"
+              />
+            </template>
+
+            <template #cell-par_min="{ row }">
+              <InlineNumberCell
+                :model-value="edit.valueFor(row as Product, 'par_min')"
+                column="par_min"
+                :label="`Par minimum for ${(row as Product).name}`"
+                placeholder="—"
+                :min="0"
+                @commit="edit.commit(row as Product, 'par_min', $event)"
+                @cancel="edit.cancel(row as Product, 'par_min')"
+              />
+            </template>
+
+            <template #cell-par_max="{ row }">
+              <InlineNumberCell
+                :model-value="edit.valueFor(row as Product, 'par_max')"
+                column="par_max"
+                :label="`Par maximum for ${(row as Product).name}`"
+                placeholder="—"
+                :min="0"
+                @commit="edit.commit(row as Product, 'par_max', $event)"
+                @cancel="edit.cancel(row as Product, 'par_max')"
+              />
+            </template>
 
             <template #cell-status="{ row }">
-              <UiBadge :status="stockStatus(row as Product)" size="sm" />
+              <div class="flex items-center justify-end gap-2">
+                <InlineSaveState :state="edit.statusFor((row as Product).id)" />
+                <UiBadge :status="stockStatus(edit.merged(row as Product))" size="sm" />
+              </div>
             </template>
           </UiDataTable>
         </section>

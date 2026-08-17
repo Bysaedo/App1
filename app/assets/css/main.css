@@ -133,3 +133,61 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@layer components {
+  /**
+   * The editable number cell in the inventory table.
+   *
+   * Defined once as a class rather than repeated as utilities on every input.
+   * The inventory list renders 927 of these at full size (309 products x three
+   * editable numbers), and inlining the utility string on each one added about
+   * 370KB to the page — a third of its weight — for markup that is identical
+   * every time.
+   *
+   * Flat until touched: a grid of boxed inputs would read as a form rather than
+   * a table, so the edges only appear on hover and focus.
+   */
+  .inline-cell {
+    font-variant-numeric: tabular-nums;
+    width: 4rem;
+    border-radius: 0.25rem;
+    border: 1px solid transparent;
+    background-color: transparent;
+    padding: 0.25rem 0.5rem;
+    text-align: right;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-slate-900);
+    transition-property: color, background-color, border-color;
+    transition-duration: 150ms;
+  }
+
+  @media (width < 48rem) {
+    /* Roomier on a phone, where this is thumb-sized single corrections rather
+       than a keyboard walk down a column. */
+    .inline-cell {
+      width: 5rem;
+    }
+  }
+
+  .inline-cell::placeholder {
+    color: var(--color-slate-400);
+  }
+
+  .inline-cell:hover:not(:disabled) {
+    border-color: var(--color-slate-300);
+    background-color: var(--color-slate-50);
+  }
+
+  .inline-cell:focus {
+    border-color: var(--color-harbor-500);
+    background-color: var(--color-slate-50);
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-harbor-500) 30%, transparent);
+  }
+
+  .inline-cell:disabled {
+    cursor: not-allowed;
+    color: var(--color-slate-400);
+  }
+}
