@@ -24,6 +24,13 @@ export interface SuggestedOrderGroup {
   lines: SuggestedOrderLine[]
 }
 
+/** A line the user is about to place, carrying both the suggestion and her decision. */
+export interface DraftOrderLine {
+  product_id: string
+  suggested_qty: number
+  ordered_qty: number
+}
+
 /** What the caller says actually turned up, per line. */
 export interface DeliveryLine {
   line_id: string
@@ -65,6 +72,14 @@ export const useOrders = () => {
     return (data ?? []) as unknown as PurchaseOrder[]
   })
 
+  /**
+   * Orders placed and still awaiting delivery.
+   *
+   * Receiving them is a later slice; this exists so the orders screen can show
+   * what is on its way rather than leaving her to remember.
+   */
+  const openOrders = computed(() => orders.value.filter((order) => order.status === 'placed'))
+
   function requireOrganization(): string {
     const id = organizationId.value
     if (!id) {
@@ -79,7 +94,7 @@ export const useOrders = () => {
    * This READS ONLY. generate_suggested_order is declared STABLE, so PostgreSQL
    * will not let it write even if someone later tries to make it — the app
    * suggests an order and the user places it, per CLAUDE.md's second tenet.
-   * Nothing exists in the database until createOrderFromSuggestion is called.
+   * Nothing exists in the database until placeSupplierOrder is called.
    */
   async function generateSuggestions(): Promise<SuggestedOrderGroup[]> {
     const rows = await runMutation(
@@ -117,33 +132,49 @@ export const useOrders = () => {
   }
 
   /**
-   * Creates a draft order from a suggestion group. The user's explicit act —
-   * nothing here happens automatically.
+   * One line of an order as the user is about to place it.
    *
-   * ordered_qty starts equal to suggested_qty so the order is immediately
-   * usable, and every line stays editable before it is placed.
-   *
-   * Two statements rather than an RPC. Unlike receiving a delivery, a failure
-   * between them touches no stock: the worst case is an empty draft order the
-   * user can delete. It is cleaned up on failure anyway, best-effort.
+   * Both quantities travel together on purpose. suggested_qty records what the
+   * app worked out from par levels; ordered_qty records what she decided to
+   * order. They differ whenever she overrides a figure — bumping stock before
+   * an event, or trimming something she knows she does not need — and keeping
+   * both is what lets a later look at the order show whether the suggestion was
+   * any good.
    */
-  async function createOrderFromSuggestion(group: SuggestedOrderGroup): Promise<PurchaseOrder> {
-    if (!group.supplier_id) {
+  async function placeSupplierOrder(
+    supplierId: string,
+    lines: DraftOrderLine[]
+  ): Promise<PurchaseOrder> {
+    if (!supplierId) {
       throw new DataAccessError(
-        'These products have no supplier yet. Assign one before creating an order.'
+        'These products have no supplier yet. Assign one before ordering them.'
       )
     }
-    if (!group.lines.length) {
+    if (!lines.length) {
       throw new DataAccessError('An order needs at least one line.')
+    }
+    for (const line of lines) {
+      if (!Number.isFinite(line.ordered_qty) || line.ordered_qty <= 0) {
+        throw new DataAccessError(
+          'Every line needs a quantity above zero. Remove a line instead of ordering none of it.'
+        )
+      }
     }
 
     const organization_id = requireOrganization()
 
+    // Created as 'placed' rather than created-then-placed. The user pressing
+    // "place" is a single decision, and a two-step version leaves a draft
+    // stranded in the database if the second call fails.
+    //
+    // Placing records the order here and nothing else. Nothing is transmitted
+    // to the supplier: she rings them, emails them, or tells the rep, exactly
+    // as she does now. The app never speaks to a vendor on her behalf.
     const order = await runMutation(
       () =>
         supabase
           .from('purchase_orders')
-          .insert({ organization_id, supplier_id: group.supplier_id!, status: 'suggested' })
+          .insert({ organization_id, supplier_id: supplierId, status: 'placed' })
           .select('id')
           .single(),
       'Could not create the order.'
@@ -153,19 +184,20 @@ export const useOrders = () => {
       await runMutation(
         () =>
           supabase.from('purchase_order_lines').insert(
-            group.lines.map((line) => ({
+            lines.map((line) => ({
               organization_id,
               purchase_order_id: order.id,
               product_id: line.product_id,
               suggested_qty: line.suggested_qty,
-              ordered_qty: line.suggested_qty
+              ordered_qty: line.ordered_qty
             }))
           ),
         'Could not add the lines to the order.'
       )
     } catch (cause) {
       // Leave no empty order behind. Best-effort: if this also fails the user
-      // is left with a visible empty draft, which is untidy but harmless.
+      // is left with a visible empty order, which is untidy but harmless —
+      // no stock has moved, because stock only moves on receiving.
       await supabase.from('purchase_orders').delete().eq('id', order.id)
       throw cause
     }
@@ -253,12 +285,13 @@ export const useOrders = () => {
 
   return {
     orders,
+    openOrders,
     status,
     error,
     refresh,
     generateSuggestions,
     groupSuggestionsBySupplier,
-    createOrderFromSuggestion,
+    placeSupplierOrder,
     getOrder,
     updateLineQuantity,
     placeOrder,
