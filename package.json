@@ -11,6 +11,7 @@
     "typecheck": "nuxi typecheck",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
+    "test:component": "vitest run tests/component",
     "test:db": "vitest run tests/db",
     "test:watch": "vitest",
     "db:start": "supabase start",
@@ -57,7 +58,10 @@
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.123",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "@vue/test-utils": "^2.4.11",
     "eslint-config-prettier": "^10.1.8",
+    "happy-dom": "^20.11.2",
     "prettier": "^3.9.6",
     "vitest": "^4.1.10",
     "vue-tsc": "^3.3.10",

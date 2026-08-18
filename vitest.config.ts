@@ -1,27 +1,33 @@
 import { defineConfig } from 'vitest/config'
+import vue from '@vitejs/plugin-vue'
 import { fileURLToPath } from 'node:url'
 
 /**
- * Two tiers of test, deliberately separated:
+ * Three tiers of test, deliberately separated:
  *
- *   tests/unit — pure functions, no I/O. These cover the maths CLAUDE.md calls
- *     non-negotiable (order quantities, unit conversion). They run in
- *     milliseconds and need nothing installed, so there is no excuse to skip them.
+ *   tests/unit      — pure functions, no I/O. The maths CLAUDE.md calls
+ *     non-negotiable (order quantities, unit conversion, edit batching).
  *
- *   tests/db — run against the local Supabase stack. These cover the RPCs,
- *     transactional atomicity and RLS, none of which can be honestly tested
- *     against a mock: a fake client would happily "prove" a rollback that the
- *     real database never performs.
+ *   tests/component — real components mounted in a DOM. These exist because
+ *     unit tests kept agreeing with the code's assumptions instead of checking
+ *     them: an inline edit crashed on every keystroke for three slices while
+ *     every parser test passed, because the tests fed it the strings it was
+ *     written for rather than the numbers Vue's v-model actually produces.
+ *     Mounting the component is what puts the framework in the loop.
  *
- * `npm run test:unit` runs only the first tier, for when Docker isn't up.
+ *   tests/db        — against the local Supabase stack. RPCs, atomicity, RLS,
+ *     none of which can be honestly tested against a mock.
+ *
+ * Components run under happy-dom; everything else stays in node, since a DOM
+ * costs startup time the other two tiers have no use for.
  */
 export default defineConfig({
+  plugins: [vue()],
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
-    // DB tests share a Postgres instance; running files in parallel would let
-    // them interleave writes. Each file also has a real setup cost, so a
-    // single worker is both safer and barely slower here.
+    // DB tests share one Postgres instance; running files in parallel would let
+    // them interleave writes.
     fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 30_000
