@@ -22,9 +22,6 @@ const { products, status, error, refresh } = useProducts()
  * seeing an amber row turn green is the confirmation that the number landed.
  */
 const edit = useInventoryEditor()
-// Destructured so the template reads these as plain values; they are refs, so
-// reactivity survives the destructuring.
-const { unsavedCount, failedCount, isSaving } = edit
 
 const search = ref('')
 /** null = every area. */
@@ -228,48 +225,6 @@ function rowClass(product: Product): string | undefined {
         </span>
       </p>
 
-      <!--
-        Sticky so it stays in view during a shelf walk. Per-row ticks answer
-        "did that one save?"; this answers "is anything still outstanding?"
-        without scrolling 309 rows to find out.
-      -->
-      <div
-        v-if="unsavedCount > 0 || isSaving"
-        class="sticky top-2 z-10 mt-3 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm shadow-sm"
-        :class="
-          failedCount > 0
-            ? 'border-danger-200 bg-danger-50 text-danger-700'
-            : 'border-slate-200 bg-white text-slate-600'
-        "
-        role="status"
-      >
-        <template v-if="failedCount > 0">
-          <AppIcon name="circle-alert" class="size-4 shrink-0" />
-          <span class="font-medium">
-            {{ failedCount }}
-            {{ failedCount === 1 ? 'edit' : 'edits' }} didn't save
-          </span>
-          <span class="text-danger-700">Your numbers are still on screen.</span>
-          <UiButton size="sm" variant="outline" icon="refresh-cw" @click="edit.retryFailed()">
-            Try again
-          </UiButton>
-        </template>
-
-        <template v-else-if="isSaving">
-          <AppIcon name="loader-circle" class="size-4 shrink-0 animate-spin" />
-          <span>Saving…</span>
-        </template>
-
-        <template v-else>
-          <span class="size-1.5 rounded-full bg-slate-400"></span>
-          <span>
-            {{ unsavedCount }}
-            {{ unsavedCount === 1 ? 'change' : 'changes' }} waiting to save
-          </span>
-          <UiButton size="sm" variant="ghost" @click="edit.flush()">Save now</UiButton>
-        </template>
-      </div>
-
       <!-- Search or filter matched nothing -->
       <UiEmptyState
         v-if="!filtered.length"
@@ -359,7 +314,10 @@ function rowClass(product: Product): string | undefined {
 
             <template #cell-status="{ row }">
               <div class="flex items-center justify-end gap-2">
-                <InlineSaveState :state="edit.statusFor((row as Product).id)" />
+                <InlineSaveState
+                  :state="edit.statusFor((row as Product).id)"
+                  @retry="edit.retryFailed()"
+                />
                 <UiBadge :status="stockStatus(edit.merged(row as Product))" size="sm" />
               </div>
             </template>
