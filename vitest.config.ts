@@ -35,7 +35,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '~~': fileURLToPath(new URL('./', import.meta.url)),
-      '~': fileURLToPath(new URL('./app', import.meta.url))
+      '~': fileURLToPath(new URL('./app', import.meta.url)),
+      // Nuxt's virtual module, which only exists inside a Nuxt build. Components
+      // that import NuxtLink from it are otherwise unmountable here.
+      '#components': fileURLToPath(new URL('./tests/stubs/nuxt-components.ts', import.meta.url))
     }
   }
 })

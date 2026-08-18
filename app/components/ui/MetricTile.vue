@@ -11,6 +11,14 @@ import type { BadgeStatus } from './Badge.vue'
  * `status` attaches a badge rather than recolouring the number: status colours
  * mean stock state, and a number tinted red would be reading as "out" when it
  * might just be a count that happens to be low.
+ *
+ * `tone` is the deliberate exception, and only holds where the number IS a
+ * stock-state count — "items low" on the home screen. There the red is saying
+ * exactly what CLAUDE.md reserves it for, and it is what makes "is this a
+ * do-the-order day?" answerable from across the room. It stays paired with the
+ * label, so colour is still never the only cue, and callers are expected to
+ * drop back to the default at zero: nothing low is good news and should not be
+ * painted as a problem.
  */
 withDefaults(
   defineProps<{
@@ -20,10 +28,12 @@ withDefaults(
     hint?: string
     status?: BadgeStatus
     statusLabel?: string
+    /** Only for numbers that are themselves a stock state — see above. */
+    tone?: 'default' | 'danger'
     /** Anchor the whole tile to a destination. */
     to?: string
   }>(),
-  {}
+  { tone: 'default' }
 )
 </script>
 
@@ -42,7 +52,12 @@ withDefaults(
       <UiBadge v-if="status" :status="status" :label="statusLabel" size="sm" />
     </div>
 
-    <p class="tabular-figures mt-2 text-3xl font-semibold text-slate-900">{{ value }}</p>
+    <p
+      class="tabular-figures mt-2 text-3xl font-semibold"
+      :class="tone === 'danger' ? 'text-danger-600' : 'text-slate-900'"
+    >
+      {{ value }}
+    </p>
 
     <p v-if="hint" class="mt-1 text-sm text-slate-500">{{ hint }}</p>
   </component>
