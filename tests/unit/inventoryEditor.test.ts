@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, computed, watch } from 'vue'
+import { parseNumericInput } from '../../app/utils/numericInput'
 
 /**
  * The editor composable's save logic.
@@ -301,5 +302,55 @@ describe('retryFailed', () => {
     const editor = await makeEditor()
     editor.retryFailed()
     expect(applyCount).not.toHaveBeenCalled()
+  })
+})
+
+describe('the value the input actually hands over', () => {
+  it('carries a number all the way to saved', async () => {
+    // The regression this file did not previously cover. v-model gives a number
+    // for <input type="number">, and the crash that ate it happened before any
+    // of this ran — so no request fired and no indicator ever appeared.
+    const editor = await makeEditor()
+    const gin = product('a', { current_stock: 10 })
+
+    const typed: unknown = 7
+    const parsed = parseNumericInput(typed as never)
+    expect(parsed).toBe(7)
+
+    editor.commit(gin, 'current_stock', parsed)
+    expect(editor.statusFor('a')?.status).toBe('pending')
+
+    await editor.flush()
+
+    expect(applyCount).toHaveBeenCalledWith([{ product_id: 'a', counted_qty: 7 }], {
+      refetch: false
+    })
+    expect(editor.statusFor('a')?.status).toBe('saved')
+  })
+
+  it('carries a cleared par field through as null', async () => {
+    const editor = await makeEditor()
+    const gin = product('a', { par_min: 4 })
+
+    const cleared: unknown = ''
+    const parsed = parseNumericInput(cleared as never)
+    expect(parsed).toBeNull()
+
+    editor.commit(gin, 'par_min', parsed)
+    await editor.flush()
+
+    expect(updateProduct.mock.calls[0]![1]).toEqual({ par_min: null })
+    expect(editor.statusFor('a')?.status).toBe('saved')
+  })
+
+  it('shows a failure state when a numeric edit cannot be saved', async () => {
+    applyCount.mockRejectedValue(new Error('offline'))
+    const editor = await makeEditor()
+
+    editor.commit(product('a'), 'current_stock', parseNumericInput(3 as never))
+    await editor.flush()
+
+    expect(editor.statusFor('a')?.status).toBe('failed')
+    expect(editor.failedCount.value).toBe(1)
   })
 })

@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+  parseNumericInput,
+  isBlankNumericInput,
+  formatNumericInput,
+  type NumericInputValue
+} from '~/utils/numericInput'
+
 /**
  * One editable number in the inventory table.
  *
@@ -38,38 +45,39 @@ const emit = defineEmits<{
 
 const input = useTemplateRef<HTMLInputElement>('input')
 
-/** What is being typed. Kept local so a half-typed "1" of "12" never gets saved. */
-const draft = ref<string>(format(props.modelValue))
+/**
+ * What is being typed. Kept local so a half-typed "1" of "12" never gets saved.
+ *
+ * Typed as NumericInputValue rather than string because that is what actually
+ * lands here: Vue's v-model casts the value of an `<input type="number">` to a
+ * number by itself, so this holds a number while the field has digits in it and
+ * the empty string when it does not. It was declared `ref<string>` originally,
+ * which type-checked cleanly and threw on the first keystroke.
+ */
+const draft = ref<NumericInputValue>(formatNumericInput(props.modelValue))
 const editing = ref(false)
-
-function format(value: number | null): string {
-  return value === null || value === undefined ? '' : String(value)
-}
 
 // While the user is not in the field, follow the stored value — it moves when a
 // save lands, or when the list reconciles.
 watch(
   () => props.modelValue,
   (value) => {
-    if (!editing.value) draft.value = format(value)
+    if (!editing.value) draft.value = formatNumericInput(value)
   }
 )
 
-function parse(text: string): number | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  const value = Number(trimmed)
-  return Number.isFinite(value) ? value : null
-}
-
 function commit() {
-  const parsed = parse(draft.value)
-  // A cell left blank is not a value. Stock rejects it upstream with a message;
-  // par treats it as "no reorder point", which is a real state.
-  if (parsed === null && draft.value.trim() !== '') {
-    draft.value = format(props.modelValue)
+  const parsed = parseNumericInput(draft.value)
+
+  // Blank and unreadable both parse to null but mean different things. Blank is
+  // a real answer — no reorder point for a par, rejected upstream for stock.
+  // Unreadable is a typo, so the field goes back to what was stored rather than
+  // quietly clearing a value she did not mean to clear.
+  if (parsed === null && !isBlankNumericInput(draft.value)) {
+    draft.value = formatNumericInput(props.modelValue)
     return
   }
+
   if (parsed !== props.modelValue) emit('commit', parsed)
 }
 
@@ -104,7 +112,7 @@ function move(direction: 1 | -1) {
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.preventDefault()
-    draft.value = format(props.modelValue)
+    draft.value = formatNumericInput(props.modelValue)
     editing.value = false
     emit('cancel')
     input.value?.blur()
