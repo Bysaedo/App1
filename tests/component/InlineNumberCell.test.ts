@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref, computed, watch, useTemplateRef } from 'vue'
 import InlineNumberCell from '../../app/components/InlineNumberCell.vue'
@@ -96,5 +96,43 @@ describe('what the field hands back', () => {
     await input.trigger('blur')
 
     expect(wrapper.emitted('commit')).toBeUndefined()
+  })
+})
+
+describe('the column attribute the count relies on', () => {
+  /**
+   * Two separate pieces of code find cells by this attribute: the cell's own
+   * up/down navigation, and "Start weekly count" on the home screen, which puts
+   * the cursor in the first On hand cell so a shelf walk starts by typing. Both
+   * hold a copy of the selector string, and neither would fail loudly if the
+   * attribute were renamed — the keyboard would just stop moving and the count
+   * would land with no focus, silently.
+   */
+  // Cells attach to the document body and are not torn down, so a query across
+  // the whole document would also see the ones earlier tests left behind.
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('tags the input with its column', () => {
+    const wrapper = mountCell({ column: 'current_stock' })
+    expect(wrapper.get('input').attributes('data-column')).toBe('current_stock')
+  })
+
+  it('is findable by the selector the count-mode landing uses', () => {
+    mountCell({ column: 'current_stock', modelValue: 4 })
+    mountCell({ column: 'current_stock', modelValue: 9 })
+    mountCell({ column: 'par_min', modelValue: 2 })
+
+    const stockCells = document.querySelectorAll<HTMLInputElement>(
+      'input[data-column="current_stock"]'
+    )
+    expect(stockCells).toHaveLength(2)
+
+    stockCells[0]!.focus()
+    expect(document.activeElement).toBe(stockCells[0])
+    // No assertion on the selection: selectionStart is not readable on an
+    // <input type="number"> — browsers refuse it too, not just happy-dom — so
+    // the select-on-focus behaviour cannot honestly be checked from here.
   })
 })

@@ -108,6 +108,38 @@ const COLUMNS: DataTableColumn[] = [
 ]
 
 /**
+ * Arriving from "Start weekly count" on the home screen.
+ *
+ * The count is not a separate mode — this list, with its inline stock cells, is
+ * the counting flow. All the parameter does is put the cursor where she would
+ * have had to click anyway, so a shelf walk starts by typing rather than by
+ * aiming at the first row.
+ *
+ * Focus waits for rows to exist. On a cold landing the products are still being
+ * fetched at mount, so there is nothing to focus yet; when the list is already
+ * cached there is, and the watcher fires immediately.
+ */
+const route = useRoute()
+
+async function focusFirstStockCell() {
+  await nextTick()
+  document.querySelector<HTMLInputElement>('input[data-column="current_stock"]')?.focus()
+}
+
+onMounted(() => {
+  if (route.query.count === undefined) return
+  if (filtered.value.length) {
+    void focusFirstStockCell()
+    return
+  }
+  const stop = watch(filtered, (rows) => {
+    if (!rows.length) return
+    stop()
+    void focusFirstStockCell()
+  })
+})
+
+/**
  * Low and out rows get a tint, but only ever alongside the badge in the same
  * row — colour is a second cue on top of words, never the only one.
  */
