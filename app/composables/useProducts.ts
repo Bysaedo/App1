@@ -74,6 +74,32 @@ export const useProducts = () => {
   /** Products with nothing on the shelf. */
   const outOfStockProducts = computed(() => products.value.filter((p) => stockStatus(p) === 'out'))
 
+  /**
+   * Writes a change we already know landed into the cached list.
+   *
+   * useAsyncData only re-runs its handler on mount when the previous fetch did
+   * NOT succeed, so once the product list has loaded once it is served from
+   * cache for the rest of the session. Saving with `refetch: false` therefore
+   * left the cache holding pre-edit values: the screen looked right only
+   * because the editor was painting its own overrides on top, and navigating
+   * away discarded those and revealed the stale copy underneath.
+   *
+   * Patching in place rather than refetching, because the caller already knows
+   * exactly what changed and refetching 309 products to learn one number is
+   * work nobody needs — least of all mid-count.
+   */
+  function applyLocalChange(id: string, changes: Partial<Product>): void {
+    let found = false
+    const next = products.value.map((product) => {
+      if (product.id !== id) return product
+      found = true
+      return { ...product, ...changes }
+    })
+    // A product that is not in the list yet — created in another tab, say —
+    // is left alone rather than invented from a partial patch.
+    if (found) products.value = next
+  }
+
   function requireOrganization(): string {
     const id = organizationId.value
     if (!id) {
@@ -133,6 +159,7 @@ export const useProducts = () => {
 
   return {
     products,
+    applyLocalChange,
     lowStockProducts,
     outOfStockProducts,
     status,

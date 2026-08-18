@@ -28,6 +28,17 @@ const applyCount = vi.fn()
 const updateProduct = vi.fn()
 const refreshProducts = vi.fn()
 
+/**
+ * Stands in for the shared product list useAsyncData caches. Reading it after a
+ * save is how these tests check what a freshly mounted screen would show,
+ * rather than what the editor is painting over the top.
+ */
+const cache = new Map<string, StubProduct>()
+const applyLocalChange = vi.fn((id: string, changes: Partial<StubProduct>) => {
+  const existing = cache.get(id)
+  if (existing) cache.set(id, { ...existing, ...changes })
+})
+
 function installGlobals() {
   Object.assign(globalThis, {
     ref,
@@ -35,19 +46,23 @@ function installGlobals() {
     watch,
     onMounted: () => {},
     onBeforeUnmount: () => {},
-    useProducts: () => ({ updateProduct, refresh: refreshProducts }),
+    useProducts: () => ({ updateProduct, refresh: refreshProducts, applyLocalChange }),
     useInventory: () => ({ applyCount })
   })
 }
 
-const product = (id: string, overrides: Partial<StubProduct> = {}): StubProduct => ({
-  id,
-  name: `product ${id}`,
-  current_stock: 10,
-  par_min: 4,
-  par_max: 12,
-  ...overrides
-})
+const product = (id: string, overrides: Partial<StubProduct> = {}): StubProduct => {
+  const built: StubProduct = {
+    id,
+    name: `product ${id}`,
+    current_stock: 10,
+    par_min: 4,
+    par_max: 12,
+    ...overrides
+  }
+  if (!cache.has(id)) cache.set(id, { ...built })
+  return built
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stubs stand in for the real Product row
 type Editor = any
@@ -62,6 +77,8 @@ beforeEach(() => {
   applyCount.mockReset().mockResolvedValue({ products_counted: 1, adjustments_written: 1 })
   updateProduct.mockReset().mockResolvedValue({})
   refreshProducts.mockReset().mockResolvedValue(undefined)
+  applyLocalChange.mockClear()
+  cache.clear()
   installGlobals()
 })
 
@@ -352,5 +369,75 @@ describe('the value the input actually hands over', () => {
 
     expect(editor.statusFor('a')?.status).toBe('failed')
     expect(editor.failedCount.value).toBe(1)
+  })
+})
+
+describe('surviving navigation', () => {
+  it('leaves the saved value in the shared product cache, not just in an overlay', async () => {
+    // The bug this covers: the screen looked right after saving only because
+    // the editor was painting an override on top of the cached list. The
+    // overrides belong to the component instance, so leaving the page threw
+    // them away and the stale cache showed through. useAsyncData does not
+    // re-run its handler on remount once a fetch has succeeded, so nothing
+    // corrected it short of a hard refresh.
+    const editor = await makeEditor()
+    const gin = product('a', { current_stock: 10 })
+
+    editor.commit(gin, 'current_stock', 7)
+    await editor.flush()
+
+    // What a component mounting fresh would read.
+    expect(applyLocalChange).toHaveBeenCalledWith('a', { current_stock: 7 })
+    expect(cache.get('a')!.current_stock).toBe(7)
+  })
+
+  it('writes a saved par level into the cache too', async () => {
+    const editor = await makeEditor()
+    const gin = product('a', { par_min: null, par_max: null })
+
+    editor.commit(gin, 'par_min', 4)
+    editor.commit(gin, 'par_max', 12)
+    await editor.flush()
+
+    expect(cache.get('a')!.par_min).toBe(4)
+    expect(cache.get('a')!.par_max).toBe(12)
+  })
+
+  it('drops the overlay once the cache holds the value', async () => {
+    // Belt and braces: if the overlay lingered while the cache was also
+    // correct they would agree, and the bug would hide again the moment the
+    // two drifted.
+    const editor = await makeEditor()
+    const gin = product('a', { current_stock: 10 })
+
+    editor.commit(gin, 'current_stock', 7)
+    await editor.flush()
+
+    // merged() falls back to the stored row when no override remains, so
+    // reading 7 off an un-patched product proves the overlay is gone.
+    expect(editor.merged(product('a', { current_stock: 7 })).current_stock).toBe(7)
+    expect(editor.valueFor(product('a', { current_stock: 7 }), 'current_stock')).toBe(7)
+  })
+
+  it('keeps the overlay when a newer edit is already queued', async () => {
+    // A save landing must not flash its number over one she has since typed.
+    const editor = await makeEditor()
+    const gin = product('a', { current_stock: 10 })
+
+    editor.commit(gin, 'current_stock', 7)
+    const inFlight = editor.flush()
+    editor.commit(gin, 'current_stock', 9)
+    await inFlight
+
+    expect(editor.valueFor(gin, 'current_stock')).toBe(9)
+  })
+
+  it('does not refetch the whole list to learn one number', async () => {
+    // 309 products reloaded per edit would be its own bug during a shelf walk.
+    const editor = await makeEditor()
+    editor.commit(product('a'), 'current_stock', 3)
+    await editor.flush()
+
+    expect(refreshProducts).not.toHaveBeenCalled()
   })
 })

@@ -35,7 +35,7 @@ interface RowState {
 type Overrides = Record<string, Partial<Record<EditField, number | null>>>
 
 export const useInventoryEditor = () => {
-  const { updateProduct, refresh: refreshProducts } = useProducts()
+  const { updateProduct, applyLocalChange } = useProducts()
   const { applyCount } = useInventory()
 
   const policy = DEFAULT_FLUSH_POLICY
@@ -58,7 +58,6 @@ export const useInventoryEditor = () => {
   let firstEditAt: number | null = null
   let lastEditAt: number | null = null
   let ticker: ReturnType<typeof setInterval> | null = null
-  let reconcileTimer: ReturnType<typeof setTimeout> | null = null
 
   // --- state helpers --------------------------------------------------------
 
@@ -73,6 +72,36 @@ export const useInventoryEditor = () => {
 
   function clearRowState(productId: string) {
     rowStates.value = omit(rowStates.value, productId)
+  }
+
+  /**
+   * Moves a saved value out of the overrides and into the cached product list.
+   *
+   * The override is only ever a temporary overlay for something not yet
+   * written. Once the write lands, the cache becomes the truth — which is what
+   * makes the value survive leaving the page, since the overrides belong to
+   * this component instance and the cache does not.
+   *
+   * The override is kept if a newer edit to the same field is already waiting,
+   * because dropping it would flash the just-saved number over the one she has
+   * since typed.
+   */
+  function settleField(productId: string, field: EditField, value: number | null) {
+    applyLocalChange(productId, { [field]: value } as Partial<Product>)
+
+    const supersededByNewerEdit = queue.value.some(
+      (edit) => edit.productId === productId && edit.field === field
+    )
+    if (supersededByNewerEdit) return
+
+    const override = overrides.value[productId]
+    if (!override) return
+
+    const remaining = omit(override as Record<string, number | null>, field)
+    const withoutProduct = omit(overrides.value, productId)
+    overrides.value = Object.keys(remaining).length
+      ? { ...withoutProduct, [productId]: remaining }
+      : withoutProduct
   }
 
   function setOverride(productId: string, field: EditField, value: number | null) {
@@ -120,7 +149,6 @@ export const useInventoryEditor = () => {
     firstEditAt ??= now
     lastEditAt = now
 
-    cancelReconcile()
     startTicker()
   }
 
@@ -198,7 +226,10 @@ export const useInventoryEditor = () => {
       if (counts.length) {
         try {
           await applyCount(counts, { refetch: false })
-          for (const count of counts) setRowState(count.product_id, 'saved')
+          for (const count of counts) {
+            settleField(count.product_id, 'current_stock', count.counted_qty)
+            setRowState(count.product_id, 'saved')
+          }
         } catch (error) {
           // apply_count is atomic, so a failure means none of these landed.
           const message = messageFrom(error, 'Could not save these counts.')
@@ -216,6 +247,9 @@ export const useInventoryEditor = () => {
         )
         for (const result of results) {
           if (result.ok) {
+            for (const [field, value] of Object.entries(result.item.patch)) {
+              settleField(result.item.productId, field as EditField, value ?? null)
+            }
             setRowState(result.item.productId, 'saved')
             continue
           }
@@ -234,7 +268,6 @@ export const useInventoryEditor = () => {
     }
 
     if (queue.value.length === 0) stopTicker()
-    scheduleReconcile()
   }
 
   /** Re-queues everything that failed. The typed values were never discarded. */
@@ -255,47 +288,6 @@ export const useInventoryEditor = () => {
     void flush()
   }
 
-  // --- reconciling ----------------------------------------------------------
-
-  function cancelReconcile() {
-    if (reconcileTimer !== null) {
-      clearTimeout(reconcileTimer)
-      reconcileTimer = null
-    }
-  }
-
-  /**
-   * Refetches once the shelf walk is over.
-   *
-   * Deliberately late and only once. The overrides are already correct —
-   * apply_count sets stock to exactly the counted figure — so this is about
-   * clearing them and confirming against the server, not about correctness.
-   * Doing it per batch would reload 309 products every few seconds.
-   */
-  function scheduleReconcile() {
-    if (!import.meta.client) return
-    cancelReconcile()
-    reconcileTimer = setTimeout(async () => {
-      reconcileTimer = null
-      if (queue.value.length || flushing.value) return
-
-      await refreshProducts()
-
-      // Only drop what is settled. Anything typed during the refetch, or still
-      // failed, keeps its override and its badge.
-      const keptOverrides: Overrides = {}
-      const keptStates: Record<string, RowState> = {}
-      for (const [productId, state] of Object.entries(rowStates.value)) {
-        if (state.status === 'saved') continue
-        keptStates[productId] = state
-        const override = overrides.value[productId]
-        if (override) keptOverrides[productId] = override
-      }
-      overrides.value = keptOverrides
-      rowStates.value = keptStates
-    }, 10_000)
-  }
-
   // --- lifecycle ------------------------------------------------------------
 
   const unsavedCount = computed(() => queue.value.length + failed.value.length)
@@ -314,7 +306,6 @@ export const useInventoryEditor = () => {
     onBeforeUnmount(() => {
       window.removeEventListener('beforeunload', warnOnLeave)
       stopTicker()
-      cancelReconcile()
       // Leaving the page is a commit point: send whatever is waiting.
       void flush()
     })
