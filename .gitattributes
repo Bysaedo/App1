@@ -1,0 +1,7 @@
+# Line endings are LF in the working tree on every platform.
+#
+# Without this, core.autocrlf=true on a Windows checkout writes CRLF into files
+# whose committed blobs are LF, and `prettier --check` then fails on files
+# nobody has touched. Pinning it here keeps the checkout, the commit and the
+# formatter in agreement.
+* text=auto eol=lf
