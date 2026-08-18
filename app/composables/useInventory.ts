@@ -7,6 +7,25 @@ export type InventoryTransaction = Pick<
   'id' | 'product_id' | 'type' | 'quantity' | 'occurred_at' | 'source'
 >
 
+/**
+ * A ledger row with its product's name, for the activity feed.
+ *
+ * Joined in the query rather than looked up against the product list, so the
+ * feed does not silently go nameless on a screen that has not loaded 309
+ * products for its own reasons.
+ */
+export interface RecentTransaction extends InventoryTransaction {
+  product: { name: string } | null
+}
+
+/**
+ * How far back the activity feed looks.
+ *
+ * Thirty days rather than a week, so a quiet fortnight still shows what came
+ * before it instead of reading as a venue where nothing has ever happened.
+ */
+const RECENT_WINDOW_DAYS = 30
+
 /** One line of a physical count sheet. */
 export interface CountEntry {
   product_id: string
@@ -34,24 +53,34 @@ export const useInventory = () => {
   /**
    * Recent ledger activity across the organization.
    *
-   * Capped rather than paginated. This is a "what happened lately" feed, and a
-   * bar's ledger grows without bound; a real audit view over a date range is a
-   * reporting feature, not connective tissue.
+   * Bounded by a time window rather than a row count. A row cap looks safer but
+   * silently lies to anything that groups: a single count of 200 drifted
+   * products would fill a 100-row window on its own, and the feed would report
+   * "100 products" for a day it could only see half of. A window can only ever
+   * drop whole events off the old end, which is what "lately" means anyway.
+   *
+   * A real audit view over an arbitrary date range is a reporting feature, not
+   * connective tissue, and is not this.
    */
   const {
     data: recentTransactions,
     status,
     error,
     refresh
-  } = useEntityList<InventoryTransaction>('inventory-transactions-recent', async () => {
+  } = useEntityList<RecentTransaction>('inventory-transactions-recent', async () => {
+    const since = new Date(Date.now() - RECENT_WINDOW_DAYS * 86_400_000).toISOString()
+
     const { data, error: queryError } = await supabase
       .from('inventory_transactions')
-      .select('id, product_id, type, quantity, occurred_at, source')
+      .select(
+        'id, product_id, type, quantity, occurred_at, source, product:products!inventory_transactions_product_fkey(name)'
+      )
+      .gte('occurred_at', since)
       .order('occurred_at', { ascending: false })
-      .limit(100)
+      .limit(500)
 
     if (queryError) throw queryError
-    return data ?? []
+    return (data ?? []) as unknown as RecentTransaction[]
   })
 
   function requireOrganization(): string {
