@@ -57,19 +57,70 @@ const matching = computed(() => {
 const visible = computed(() => matching.value.slice(0, VISIBLE_LIMIT))
 
 /**
- * Selection is derived against what is actually on screen rather than stored
- * blind. A product that has just been assigned disappears from the list, and a
- * stale id left in the selection would keep counting towards "3 selected" for
- * something no longer there.
+ * Categories, counted across every unassigned product rather than the drawn
+ * fifty — a chip means "all the Beer", not "the Beer you can currently see".
+ *
+ * Built from props rather than from the search results for the same reason:
+ * chips that reshuffled as she typed would be a different set of buttons every
+ * keystroke, and the whole point of them is that the big win is in the same
+ * place each time you come back.
+ *
+ * Ordered by size, so the top-left chip is always the largest remaining
+ * saving. On the pilot's real data that is Liquor at 63, and the first five
+ * chips cover 197 of 271 products.
  */
-const selected = computed(() => {
-  const visibleIds = new Set(visible.value.map((product) => product.id))
-  return selectedIds.value.filter((id) => visibleIds.has(id))
+interface CategoryGroup {
+  /** Category name, or the empty string for products filed under none. */
+  key: string
+  label: string
+  productIds: string[]
+}
+
+const categories = computed<CategoryGroup[]>(() => {
+  const groups = new Map<string, CategoryGroup>()
+
+  for (const product of props.products) {
+    const key = product.category?.name ?? ''
+    const group = groups.get(key) ?? {
+      key,
+      label: product.category?.name ?? 'No category',
+      productIds: []
+    }
+    group.productIds.push(product.id)
+    groups.set(key, group)
+  }
+
+  return [...groups.values()].sort(
+    (a, b) => b.productIds.length - a.productIds.length || a.label.localeCompare(b.label)
+  )
 })
 
+/**
+ * Selection is checked against every unassigned product, not against the rows
+ * on screen.
+ *
+ * It used to be the visible fifty, which was right when clicking a checkbox was
+ * the only way to select anything. A category chip picks sixty-three products
+ * at once and a search narrows what is drawn, so scoping to the visible window
+ * would quietly throw most of a selection away and assign a fraction of what
+ * she asked for.
+ *
+ * What it still does is drop ids that have left the list entirely — an assigned
+ * product is gone from props, so it stops counting towards "63 selected" for
+ * something no longer there.
+ */
+const knownIds = computed(() => new Set(props.products.map((product) => product.id)))
+const selected = computed(() => selectedIds.value.filter((id) => knownIds.value.has(id)))
+const selectedSet = computed(() => new Set(selected.value))
+
 const allVisibleSelected = computed(
-  () => visible.value.length > 0 && selected.value.length === visible.value.length
+  () =>
+    visible.value.length > 0 && visible.value.every((product) => selectedSet.value.has(product.id))
 )
+
+function isCategorySelected(group: CategoryGroup): boolean {
+  return group.productIds.every((id) => selectedSet.value.has(id))
+}
 
 const supplierOptions = computed<SelectOption[]>(() =>
   props.suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name }))
@@ -85,8 +136,35 @@ function toggle(productId: string) {
     : [...selectedIds.value, productId]
 }
 
+/**
+ * Adds or removes only the rows on screen, leaving any wider selection alone.
+ *
+ * Clearing everything here would be a trap now that a chip can select beyond
+ * the fifty drawn: unticking "select all shown" after picking a category would
+ * silently discard the other thirteen.
+ */
 function toggleAllVisible() {
-  selectedIds.value = allVisibleSelected.value ? [] : visible.value.map((product) => product.id)
+  const visibleIds = visible.value.map((product) => product.id)
+  if (allVisibleSelected.value) {
+    const dropping = new Set(visibleIds)
+    selectedIds.value = selectedIds.value.filter((id) => !dropping.has(id))
+    return
+  }
+  selectedIds.value = [...new Set([...selectedIds.value, ...visibleIds])]
+}
+
+/** Takes a whole category, wherever its products fall in the list. */
+function toggleCategory(group: CategoryGroup) {
+  if (isCategorySelected(group)) {
+    const dropping = new Set(group.productIds)
+    selectedIds.value = selectedIds.value.filter((id) => !dropping.has(id))
+    return
+  }
+  selectedIds.value = [...new Set([...selectedIds.value, ...group.productIds])]
+}
+
+function clearSelection() {
+  selectedIds.value = []
 }
 
 function assign() {
@@ -105,7 +183,48 @@ function assign() {
     </p>
 
     <template v-else>
-      <div class="w-full sm:max-w-xs">
+      <!--
+        Whole categories, first, because this is the only control on the screen
+        that scales to the number she is actually facing. 271 products is six
+        passes of ticking fifty boxes; it is five chips and five assigns.
+
+        These deliberately do not look like the filter chips on the inventory
+        list even though they sit in the same place on the page. Those narrow
+        what is shown; these pick things to act on, which is a different promise
+        to make with the same shape. The tick is what says so — a selected chip
+        has taken sixty-three products with it, not hidden the rest.
+      -->
+      <div v-if="categories.length > 1">
+        <p class="text-sm text-slate-600">
+          Take a whole category at once, then choose who supplies it.
+        </p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button
+            v-for="group in categories"
+            :key="group.key"
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-harbor-500 focus-visible:outline-none"
+            :class="
+              isCategorySelected(group)
+                ? 'bg-harbor-500 text-white'
+                : 'bg-white text-slate-600 ring-1 ring-slate-500 ring-inset hover:bg-slate-100'
+            "
+            :aria-pressed="isCategorySelected(group)"
+            @click="toggleCategory(group)"
+          >
+            <AppIcon
+              v-if="isCategorySelected(group)"
+              name="check"
+              class="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            {{ group.label }}
+            <span class="tabular-figures">({{ group.productIds.length }})</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-4 w-full sm:max-w-xs">
         <label for="unassigned-search" class="sr-only">Search unassigned products</label>
         <input
           id="unassigned-search"
@@ -181,6 +300,19 @@ function assign() {
           <UiButton :disabled="!canAssign" :loading="assigning" icon="check" @click="assign">
             Assign {{ selected.length }}
             {{ selected.length === 1 ? 'product' : 'products' }}
+          </UiButton>
+          <!--
+            Always rendered and merely disabled, like the bar around it. It also
+            has to exist: a chip can select products that are not on screen, so
+            there must be one obvious way to put a selection back that does not
+            involve finding every row again.
+          -->
+          <UiButton
+            variant="ghost"
+            :disabled="!selected.length || assigning"
+            @click="clearSelection"
+          >
+            Clear
           </UiButton>
         </div>
 
