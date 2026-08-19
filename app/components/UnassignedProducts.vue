@@ -54,7 +54,63 @@ const matching = computed(() => {
   )
 })
 
-const visible = computed(() => matching.value.slice(0, VISIBLE_LIMIT))
+/**
+ * Products a bulk action has just picked, pulled to the top so the click has
+ * something to show for itself.
+ *
+ * Held separately from the selection rather than derived from it, because the
+ * order must NOT move every time the selection changes — see surface() below.
+ */
+const surfacedIds = ref<Set<string>>(new Set())
+
+/**
+ * Selected-first, then everything else in the order it was already in.
+ *
+ * Both halves keep their existing relative order, so this reads as the list
+ * having been lifted rather than shuffled.
+ */
+const ordered = computed(() => {
+  if (surfacedIds.value.size === 0) return matching.value
+
+  const surfaced: AssignableProduct[] = []
+  const rest: AssignableProduct[] = []
+  for (const product of matching.value) {
+    if (surfacedIds.value.has(product.id)) surfaced.push(product)
+    else rest.push(product)
+  }
+  return [...surfaced, ...rest]
+})
+
+const visible = computed(() => ordered.value.slice(0, VISIBLE_LIMIT))
+
+/**
+ * Lifts the current selection to the top. Called by the category chips, and by
+ * nothing else.
+ *
+ * A checkbox already shows its own result — the box ticks under the pointer —
+ * so reordering on a manual tick would buy no feedback and cost the thing that
+ * matters most while ticking: the next row staying where she is about to click.
+ * Watching a row leap to the top and the list close up under her hand is how
+ * the following click lands on the wrong product, and it does so silently,
+ * which is the worst kind of wrong for a screen that assigns suppliers.
+ *
+ * A chip is the opposite case. It can pick sixty-three products, fifty of them
+ * never drawn, and without this nothing on screen moves at all — the click
+ * reads as broken. So the rule is: surface where the effect would otherwise be
+ * invisible, and hold still where it would not.
+ *
+ * The alternative was reordering once the clicking stopped. That was rejected
+ * because a list that rearranges itself on a timer is unpredictable by
+ * construction: she cannot know when it is coming, and the most likely moment
+ * for it to fire is just as she starts clicking again.
+ *
+ * Recomputed from the whole selection rather than from the chip's own products,
+ * so a second chip lifts its category without pushing the first one back down —
+ * and anything ticked by hand in between rises at the same time.
+ */
+function surface() {
+  surfacedIds.value = new Set(selected.value)
+}
 
 /**
  * Categories, counted across every unassigned product rather than the drawn
@@ -158,19 +214,24 @@ function toggleCategory(group: CategoryGroup) {
   if (isCategorySelected(group)) {
     const dropping = new Set(group.productIds)
     selectedIds.value = selectedIds.value.filter((id) => !dropping.has(id))
-    return
+  } else {
+    selectedIds.value = [...new Set([...selectedIds.value, ...group.productIds])]
   }
-  selectedIds.value = [...new Set([...selectedIds.value, ...group.productIds])]
+  surface()
 }
 
 function clearSelection() {
   selectedIds.value = []
+  surfacedIds.value = new Set()
 }
 
 function assign() {
   if (!canAssign.value || !targetSupplierId.value) return
   emit('assign', [...selected.value], targetSupplierId.value)
   selectedIds.value = []
+  // The lifted rows are the ones about to leave the list; holding the order
+  // would keep a gap at the top where they used to be.
+  surfacedIds.value = new Set()
 }
 </script>
 
@@ -253,7 +314,16 @@ function assign() {
           </label>
         </div>
 
-        <ul class="divide-y divide-slate-200">
+        <!--
+          Only the move is animated. Rows entering and leaving do so instantly,
+          which keeps the list exactly fifty rows tall throughout — a lifted
+          selection must not change the height of anything around it.
+        -->
+        <TransitionGroup
+          tag="ul"
+          class="divide-y divide-slate-200"
+          move-class="transition-transform duration-200 ease-out motion-reduce:transition-none"
+        >
           <li v-for="product in visible" :key="product.id" class="flex items-center gap-3 py-2">
             <input
               :id="`unassigned-${product.id}`"
@@ -272,7 +342,7 @@ function assign() {
               </span>
             </label>
           </li>
-        </ul>
+        </TransitionGroup>
 
         <p v-if="matching.length > visible.length" class="mt-2 text-sm text-slate-500">
           Showing {{ visible.length }} of {{ matching.length }}. Assign these and the rest move up,

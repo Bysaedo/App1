@@ -264,3 +264,152 @@ describe('a selection wider than the screen', () => {
     expect(clear.attributes('disabled')).toBeDefined()
   })
 })
+
+const rowNames = (wrapper: ReturnType<typeof mountPanel>) =>
+  wrapper.findAll('li').map((li) => li.text().split('·')[0]!.trim())
+
+describe('showing what a chip just did', () => {
+  it('surfaces products that were never drawn', async () => {
+    // The bug this fixes: a chip picks sixty-three products, fifty of them
+    // below the drawn window, and nothing on screen moves — the click reads
+    // as broken.
+    const sodas = Array.from({ length: 55 }, (_, i) => product(`s${i}`, `Soda ${i}`, 'Soda'))
+    const beers = Array.from({ length: 8 }, (_, i) => product(`b${i}`, `Beer ${i}`, 'Beer'))
+    const wrapper = mountPanel({ products: [...sodas, ...beers] })
+
+    // Beer sits past the fifty-row window to start with.
+    expect(rowNames(wrapper)).not.toContain('Beer 0')
+
+    await chipNamed(wrapper, 'Beer').trigger('click')
+
+    const names = rowNames(wrapper)
+    expect(names.slice(0, 8)).toEqual(Array.from({ length: 8 }, (_, i) => `Beer ${i}`))
+    expect(assignButton(wrapper).text()).toContain('Assign 8 products')
+  })
+
+  it('keeps the window at fifty rows once things are pulled up', async () => {
+    const sodas = Array.from({ length: 55 }, (_, i) => product(`s${i}`, `Soda ${i}`, 'Soda'))
+    const beers = Array.from({ length: 8 }, (_, i) => product(`b${i}`, `Beer ${i}`, 'Beer'))
+    const wrapper = mountPanel({ products: [...sodas, ...beers] })
+
+    expect(wrapper.findAll('li')).toHaveLength(50)
+    await chipNamed(wrapper, 'Beer').trigger('click')
+    expect(wrapper.findAll('li')).toHaveLength(50)
+  })
+
+  it('leaves the unselected in the order they were already in', async () => {
+    const wrapper = mountPanel({
+      products: [
+        product('a', 'Cola', 'Soda'),
+        product('b', 'Lager', 'Beer'),
+        product('c', 'Tonic', 'Soda'),
+        product('d', 'Stout', 'Beer')
+      ]
+    })
+    await chipNamed(wrapper, 'Beer').trigger('click')
+    // Beers lifted in their own order; sodas untouched beneath them.
+    expect(rowNames(wrapper)).toEqual(['Lager', 'Stout', 'Cola', 'Tonic'])
+  })
+
+  it('lifts a second category without pushing the first back down', async () => {
+    const wrapper = mountPanel({
+      products: [
+        product('a', 'Crisps', 'Snacks'),
+        product('b', 'Lager', 'Beer'),
+        product('c', 'Cola', 'Soda')
+      ]
+    })
+    await chipNamed(wrapper, 'Beer').trigger('click')
+    await chipNamed(wrapper, 'Soda').trigger('click')
+
+    expect(rowNames(wrapper).slice(0, 2).sort()).toEqual(['Cola', 'Lager'])
+    expect(rowNames(wrapper)[2]).toBe('Crisps')
+  })
+
+  it('puts the order back when the selection is cleared', async () => {
+    const wrapper = mountPanel({
+      products: [product('a', 'Cola', 'Soda'), product('b', 'Lager', 'Beer')]
+    })
+    const original = rowNames(wrapper)
+
+    await chipNamed(wrapper, 'Beer').trigger('click')
+    expect(rowNames(wrapper)).not.toEqual(original)
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Clear')!
+      .trigger('click')
+    expect(rowNames(wrapper)).toEqual(original)
+  })
+})
+
+describe('holding still while she ticks', () => {
+  it('does not move a row when its own checkbox is ticked', async () => {
+    // The failure this prevents is silent: a row jumps to the top, the list
+    // closes up under her hand, and the next click lands on a different
+    // product than the one she aimed at.
+    const wrapper = mountPanel({
+      products: [
+        product('a', 'Cola', 'Soda'),
+        product('b', 'Lager', 'Beer'),
+        product('c', 'Tonic', 'Soda')
+      ]
+    })
+    const before = rowNames(wrapper)
+
+    await wrapper.findAll('input[type="checkbox"]')[3]!.setValue(true)
+
+    expect(rowNames(wrapper)).toEqual(before)
+    expect(assignButton(wrapper).text()).toContain('Assign 1 product')
+  })
+
+  it('holds the order across a run of individual ticks', async () => {
+    const wrapper = mountPanel({
+      products: [
+        product('a', 'Cola', 'Soda'),
+        product('b', 'Lager', 'Beer'),
+        product('c', 'Tonic', 'Soda'),
+        product('d', 'Stout', 'Beer')
+      ]
+    })
+    const before = rowNames(wrapper)
+
+    // Row checkboxes are offset by one: index 0 is "select all shown".
+    for (const index of [2, 4, 1]) {
+      await wrapper.findAll('input[type="checkbox"]')[index]!.setValue(true)
+      expect(rowNames(wrapper)).toEqual(before)
+    }
+    expect(assignButton(wrapper).text()).toContain('Assign 3 products')
+  })
+
+  it('does not reorder when select-all-shown is used', async () => {
+    // It acts on the rows already drawn, so it needs no surfacing either.
+    const wrapper = mountPanel({
+      products: [product('a', 'Cola', 'Soda'), product('b', 'Lager', 'Beer')]
+    })
+    const before = rowNames(wrapper)
+
+    await wrapper.find('#unassigned-select-all').setValue(true)
+    expect(rowNames(wrapper)).toEqual(before)
+  })
+
+  it('lifts hand-ticked rows at the next chip click', async () => {
+    // Surfacing reflects the whole selection, not just the chip's own
+    // products, so nothing she picked earlier is left stranded below.
+    // Cola sits second so that surfacing only the chip's own products would
+    // leave it below Crisps — otherwise it lands in the top two either way and
+    // the assertion proves nothing.
+    const wrapper = mountPanel({
+      products: [
+        product('a', 'Crisps', 'Snacks'),
+        product('b', 'Cola', 'Soda'),
+        product('c', 'Lager', 'Beer')
+      ]
+    })
+    await wrapper.findAll('input[type="checkbox"]')[2]!.setValue(true)
+    expect(rowNames(wrapper)[1]).toBe('Cola')
+
+    await chipNamed(wrapper, 'Beer').trigger('click')
+    expect(rowNames(wrapper).slice(0, 2).sort()).toEqual(['Cola', 'Lager'])
+  })
+})
