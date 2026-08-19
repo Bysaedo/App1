@@ -384,6 +384,7 @@ export type Database = {
           id: string
           name: string
           order_method: string | null
+          order_note: string | null
           organization_id: string
         }
         Insert: {
@@ -392,6 +393,7 @@ export type Database = {
           id?: string
           name: string
           order_method?: string | null
+          order_note?: string | null
           organization_id: string
         }
         Update: {
@@ -400,6 +402,7 @@ export type Database = {
           id?: string
           name?: string
           order_method?: string | null
+          order_note?: string | null
           organization_id?: string
         }
         Relationships: [
