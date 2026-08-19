@@ -393,13 +393,20 @@ const alreadyOnOrder = computed(() => {
             </UiButton>
           </template>
 
-          <!-- Suppliers are names she types in, so a group with none is hers to fix. -->
+          <!--
+            Suppliers are names she types in, so a group with none is hers to
+            fix. The link goes to the suppliers screen with its assignment panel
+            already open, rather than to the inventory list where it would mean
+            editing each product in turn.
+          -->
           <p
             v-if="!group.supplier_id"
             class="border-b border-slate-200 bg-warning-50 px-4 py-3 text-sm text-warning-700 sm:px-6"
           >
             These products have no supplier yet, so there is nobody to order them from.
-            <NuxtLink to="/inventory" class="font-medium underline">Assign one</NuxtLink>
+            <NuxtLink to="/suppliers?unassigned=1" class="font-medium underline">
+              Assign one
+            </NuxtLink>
             and check again.
           </p>
 
