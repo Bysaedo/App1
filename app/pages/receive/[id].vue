@@ -274,8 +274,8 @@ function rowClass(line: PurchaseOrderLine): string | undefined {
               class="rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset transition-colors focus-visible:ring-2 focus-visible:ring-harbor-500 focus-visible:outline-none"
               :class="
                 difference(row as PurchaseOrderLine) < 0
-                  ? 'bg-warning-50 text-warning-700 ring-warning-200 hover:bg-warning-100'
-                  : 'bg-slate-100 text-slate-600 ring-slate-300 hover:bg-slate-200'
+                  ? 'bg-warning-50 text-warning-700 ring-warning-600 hover:bg-warning-100'
+                  : 'bg-slate-100 text-slate-600 ring-slate-500 hover:bg-slate-200'
               "
               :title="`Reset to the ${orderedQty(row as PurchaseOrderLine)} ordered`"
               @click="resetLine(row as PurchaseOrderLine)"

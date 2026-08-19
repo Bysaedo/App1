@@ -87,7 +87,7 @@ async function signIn() {
             autocomplete="email"
             required
             :disabled="pending"
-            class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-harbor-500 focus:ring-2 focus:ring-harbor-500/30 focus:outline-none disabled:bg-slate-100"
+            class="mt-1 block w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-harbor-500 focus:ring-2 focus:ring-harbor-500/30 focus:outline-none disabled:bg-slate-100"
             placeholder="you@venue.com"
           />
         </div>
@@ -102,7 +102,7 @@ async function signIn() {
             autocomplete="current-password"
             required
             :disabled="pending"
-            class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-harbor-500 focus:ring-2 focus:ring-harbor-500/30 focus:outline-none disabled:bg-slate-100"
+            class="mt-1 block w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900 focus:border-harbor-500 focus:ring-2 focus:ring-harbor-500/30 focus:outline-none disabled:bg-slate-100"
           />
         </div>
 

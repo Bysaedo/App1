@@ -37,7 +37,30 @@
  *     slate-400 is the disabled token, and disabled controls are explicitly
  *     exempt from contrast minimums.
  *
- *   Status text on its own tint uses the 700 step (7.4:1 – 10.2:1).
+ *   Status text on its own tint uses the 700 step (6.62:1 - 10.18:1).
+ *     Measured: warning 6.62, success 7.45, danger 8.76, harbor 10.18.
+ *
+ *   Toggle chips carry a slate-500 ring when unselected.
+ *     A filter or selection chip is a control, and an unselected one is white
+ *     on a white page, so the ring is the only thing that identifies it.
+ *     ring-slate-300 is 1.30:1. The same applies to a chip whose fill is a
+ *     50-tint: those sit at 1.07:1 - 1.13:1 against the surface behind them,
+ *     which is not a boundary, so the ring is still doing the work. Where the
+ *     ring should stay in the status family, the 600 step clears it
+ *     (warning-600 on warning-50 is 4.36:1); warning-500 does not, at 2.96:1.
+ *
+ *   Exempt, deliberately, and the only light borders left in the app:
+ *     - Badge's neutral ring. A badge is a label, not a control.
+ *     - The dashed boxes on DataTable and EmptyState. Decorative.
+ *     - disabled:border-slate-300 on Input and Select. Disabled controls are
+ *       explicitly outside the contrast minimums.
+ *     tests/unit/contrast.test.ts holds that list, so a new light border on
+ *     something interactive fails rather than being noticed two layers later.
+ *
+ *   Row tints are painted at 60% over white, so the colour text actually sits
+ *   on is lighter than the token. slate-500 measures 4.72:1 on danger-50/60
+ *   and 4.86:1 on warning-50/60 — both pass, but only just, which is why the
+ *   test computes the composite rather than the token.
  * ---------------------------------------------------------------------------
  */
 @theme static {
@@ -171,11 +194,11 @@
   }
 
   .inline-cell::placeholder {
-    color: var(--color-slate-400);
+    color: var(--color-slate-500);
   }
 
   .inline-cell:hover:not(:disabled) {
-    border-color: var(--color-slate-300);
+    border-color: var(--color-slate-500);
     background-color: var(--color-slate-50);
   }
 

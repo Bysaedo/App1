@@ -207,7 +207,7 @@ function rowClass(product: Product): string | undefined {
             :class="
               areaFilter === null
                 ? 'bg-harbor-500 text-white'
-                : 'bg-white text-slate-600 ring-1 ring-slate-300 ring-inset hover:bg-slate-100'
+                : 'bg-white text-slate-600 ring-1 ring-slate-500 ring-inset hover:bg-slate-100'
             "
             :aria-pressed="areaFilter === null"
             @click="areaFilter = null"
@@ -222,7 +222,7 @@ function rowClass(product: Product): string | undefined {
             :class="
               areaFilter === area.id
                 ? 'bg-harbor-500 text-white'
-                : 'bg-white text-slate-600 ring-1 ring-slate-300 ring-inset hover:bg-slate-100'
+                : 'bg-white text-slate-600 ring-1 ring-slate-500 ring-inset hover:bg-slate-100'
             "
             :aria-pressed="areaFilter === area.id"
             @click="areaFilter = area.id"
