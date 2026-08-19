@@ -144,6 +144,42 @@ export const useProducts = () => {
   }
 
   /**
+   * Points several products at one supplier in a single statement.
+   *
+   * The suppliers screen assigns in bulk because most of a shelf comes from the
+   * same place, and 271 unassigned products is not a number anyone works
+   * through one request at a time.
+   *
+   * The cache is patched rather than refetched, and the embedded supplier
+   * object is patched alongside the id. Everything that groups by vendor — the
+   * orders screen especially — reads `product.supplier`, not
+   * `product.supplier_id`, so updating only the id would leave a product
+   * assigned in the database and still stranded in the "no supplier" group on
+   * screen until a reload.
+   */
+  async function assignProductsToSupplier(
+    productIds: readonly string[],
+    supplier: { id: string; name: string }
+  ): Promise<number> {
+    if (!productIds.length) return 0
+
+    const updated = await runMutation(
+      () =>
+        supabase
+          .from('products')
+          .update({ supplier_id: supplier.id })
+          .in('id', productIds as string[])
+          .select('id'),
+      'Could not assign those products.'
+    )
+
+    for (const id of productIds) {
+      applyLocalChange(id, { supplier_id: supplier.id, supplier })
+    }
+    return updated?.length ?? 0
+  }
+
+  /**
    * Deleting a product that has ledger history fails at the database: the
    * foreign key from inventory_transactions is ON DELETE RESTRICT, because an
    * audit trail that can be erased by deleting the product is not an audit
@@ -160,6 +196,7 @@ export const useProducts = () => {
   return {
     products,
     applyLocalChange,
+    assignProductsToSupplier,
     lowStockProducts,
     outOfStockProducts,
     status,
