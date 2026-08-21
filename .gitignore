@@ -28,3 +28,6 @@ Thumbs.db
 
 # Seed script output
 seed-report.txt
+
+# Count update script output
+count-report.txt

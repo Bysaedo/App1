@@ -20,6 +20,8 @@
     "db:types": "supabase gen types typescript --local > types/database.types.ts",
     "seed": "node --env-file=.env scripts/seed.ts",
     "seed:local": "node --env-file=.env.local scripts/seed.ts",
+    "count": "node --env-file=.env scripts/applyCount.ts",
+    "count:local": "node --env-file=.env.local scripts/applyCount.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
