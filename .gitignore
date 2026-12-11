@@ -31,3 +31,6 @@ seed-report.txt
 
 # Count update script output
 count-report.txt
+
+# The pilot venue's spreadsheets: real business data, never committed
+data/
