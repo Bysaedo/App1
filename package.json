@@ -22,6 +22,8 @@
     "seed:local": "node --env-file=.env.local scripts/seed.ts",
     "count": "node --env-file=.env scripts/applyCount.ts",
     "count:local": "node --env-file=.env.local scripts/applyCount.ts",
+    "demo:reset": "node --env-file=.env scripts/demoSeed.ts",
+    "demo:reset:local": "node --env-file=.env.local scripts/demoSeed.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
