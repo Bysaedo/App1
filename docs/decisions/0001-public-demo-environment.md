@@ -32,12 +32,12 @@ Add **guest access to a demo organization** inside the existing project and depl
 
 ## Alternatives considered
 
-| Option | Why not |
-| --- | --- |
+| Option                                                                   | Why not                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A separate demo environment: its own Supabase project and Vercel project | Strongest isolation, because the demo couldn't reach real data even with a bug. But it means a second database and deployment to keep in sync, and more setup than this feature is worth while the app has one customer. Worth revisiting as the app grows. |
-| Supabase anonymous sign-ins, with a fresh sandbox per visitor | Visitors wouldn't see each other's changes, but it needs a function to create an organization for each visitor, cleanup of old anonymous users, and abuse protection. |
-| Fake data in the frontend only | The composables call Supabase directly, and the core logic (suggested orders, receiving, counts) lives in Postgres functions. Faking it would mean a second implementation that drifts away from the real app. |
-| Screenshots or a video only | Nothing to click, and it doesn't show that the app works. |
+| Supabase anonymous sign-ins, with a fresh sandbox per visitor            | Visitors wouldn't see each other's changes, but it needs a function to create an organization for each visitor, cleanup of old anonymous users, and abuse protection.                                                                                       |
+| Fake data in the frontend only                                           | The composables call Supabase directly, and the core logic (suggested orders, receiving, counts) lives in Postgres functions. Faking it would mean a second implementation that drifts away from the real app.                                              |
+| Screenshots or a video only                                              | Nothing to click, and it doesn't show that the app works.                                                                                                                                                                                                   |
 
 ## Consequences
 
