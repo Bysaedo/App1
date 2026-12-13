@@ -13,7 +13,16 @@
 const route = useRoute()
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
-const { organization, state: orgState, refresh: refreshOrganization } = useOrganization()
+const {
+  organization,
+  organizationId,
+  state: orgState,
+  refresh: refreshOrganization
+} = useOrganization()
+
+// Keyed off the organization, not the email: a guest can change the guest
+// login's address, and the banner should survive that.
+const isDemo = computed(() => isDemoOrganization(organizationId.value))
 
 const signingOut = ref(false)
 
@@ -48,6 +57,8 @@ async function signOut() {
       />
 
       <main class="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
+        <GuestBanner v-if="isDemo" class="mb-6" />
+
         <!-- Resolving. Usually invisible: the lookup runs during SSR, so the
              page normally arrives already resolved. -->
         <div v-if="orgState === 'loading'" class="max-w-3xl animate-pulse space-y-3">
