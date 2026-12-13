@@ -1,9 +1,9 @@
 # 1. Guest access to a demo organization
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Decider:** Sebastian Aedo
-- **Issue:** Public demo: let visitors explore KitchenOps without an account
+- **Issue:** [#3, Guest access: let visitors explore KitchenOps without an account](https://github.com/Bysaedo/App1/issues/3)
 
 ## Context
 
@@ -26,7 +26,7 @@ Add **guest access to a demo organization** inside the existing project and depl
 1. **A "Demo Kitchen" organization** in the existing Supabase project, filled with invented data by a dedicated demo seed script. The script never reads the real spreadsheets in `data/`, uses no real venue, product or supplier names, and sets stock through the `apply_count` function like the real seed script.
 2. **One guest user** who is a member of Demo Kitchen only. RLS limits the guest to Demo Kitchen's rows, the same way it limits every user to their own organization.
 3. **A "Continue as guest" button** on the login page that signs in as the guest. The guest's email and password come from public runtime config (`NUXT_PUBLIC_GUEST_EMAIL`, `NUXT_PUBLIC_GUEST_PASSWORD`) and are public on purpose. When they aren't set, the button doesn't appear and the login page looks exactly as before.
-4. **A banner for the guest**, "You're exploring a demo with sample data", shown only while the guest is signed in.
+4. **A banner for the guest**, "You're exploring a demo with sample data", shown only while the guest is signed in. The app decides this by checking that the current organization is Demo Kitchen, not by the user's email, because a guest can change that email. The two mean the same thing as long as the guest is Demo Kitchen's only member, and the reset script refuses to run if anyone else is.
 5. **Isolation is proven by a test:** an RLS test shows the guest cannot read or change any other organization's data.
 6. **A reset script, run by hand.** It returns Demo Kitchen to its starting state within the append-only rule, and restores the guest user's email and password. It runs locally with the secret key from `.env`. The secret key never goes into GitHub, Vercel's public settings or the browser.
 
@@ -56,5 +56,6 @@ Add **guest access to a demo organization** inside the existing project and depl
 
 ## Follow-ups
 
-- [ ] Add a "Try it as a guest" note to the README, plus a "How I built this with AI" section.
+- [x] Add a "Try it as a guest" note to the README.
+- [ ] Add a "How I built this with AI" section to the README.
 - [ ] Revisit a separate demo environment if the app gains more customers.
