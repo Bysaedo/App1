@@ -191,11 +191,14 @@ describe('generate_suggested_order', () => {
       expect(ids).not.toContain(theirs.id)
     })
 
-    it('returns nothing for a signed-out caller', async () => {
+    it('refuses a signed-out caller outright', async () => {
+      // Once RLS alone kept this to an empty result; since
+      // 20261211063444_revoke_function_execute_from_public.sql a signed-out
+      // caller may not run the function at all.
       const { data, error } = await anonClient().rpc('generate_suggested_order', {
         p_organization_id: org.id
       })
-      expect(error).toBeNull()
+      expect(error?.code).toBe('42501')
       expect(data ?? []).toEqual([])
     })
   })

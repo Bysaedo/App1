@@ -111,9 +111,29 @@ Rules:
 
 ---
 
+## Guest demo
+
+Visitors can explore the app as a guest, inside a "Demo Kitchen" organization with invented data. The design and the reasons behind it are in `docs/decisions/0001-public-demo-environment.md`. Read it before working on anything guest-related.
+
+Hard rules:
+
+- **One deployment, one database.** Demo Kitchen lives in the existing Supabase project. The guest user is a member of Demo Kitchen only, and RLS is what keeps the venue's data invisible to them.
+- **Isolation is tested.** Include a database test proving the guest cannot read or change any other organization's rows. It must keep passing whenever a policy changes.
+- **The guest button is off unless configured.** "Continue as guest" appears only when `NUXT_PUBLIC_GUEST_EMAIL` and `NUXT_PUBLIC_GUEST_PASSWORD` are set. Read them through Nuxt runtime config (`runtimeConfig.public`), not `process.env` in components. With them unset, the login page must look exactly as it does today. Include a test for that.
+- **The banner is for the guest only.** "You're exploring a demo with sample data" shows only while the guest is signed in.
+- **Demo data is invented.** The demo seed never reads `data/` and never uses the pilot venue's name, products, suppliers or quantities. Make it realistic but fake: a bar's usual drinks, food and dry goods, with invented supplier names.
+- **Stock goes through the ledger.** Like `scripts/seed.ts`, the demo seed sets stock with the `apply_count` RPC, never by writing `products.current_stock` (a trigger refuses that).
+- **The ledger is append-only, for the demo too.** Triggers block every UPDATE and DELETE on `inventory_transactions`, so a reset cannot erase history. It has to return Demo Kitchen to its starting state within that rule, for example by restoring stock with new counted transactions. Never disable or drop a trigger to make a reset easier. If you think it's necessary, stop and ask.
+- **The reset touches Demo Kitchen and nothing else.** The demo seed/reset script is re-runnable, finds Demo Kitchen explicitly, and refuses to change any other organization. It also restores the guest user's email and password through the admin API.
+- **The secret key stays local.** The reset runs by hand with the secret key from `.env`. Never put it in GitHub Actions, in a `NUXT_PUBLIC_*` variable, or in browser code. The guest's credentials are public by design; the secret key never is.
+
+---
+
 ## Scope — build this, defer that
 
 **In scope (v1 / Phase 1):** product tracking by category, min/max + supplier per product, weekly count, supplier-grouped suggested orders (editable), receiving (incl. short shipments), a lean dashboard. All three inventory areas (Drinks, Food, Dry storage) and all products are tracked from the start.
+
+**Also in scope:** guest access to a demo organization (see the Guest demo section and decision record 0001).
 
 **Explicitly deferred — do NOT build until asked:**
 
