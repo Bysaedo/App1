@@ -9,6 +9,15 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: 'en' }
     }
   },
+  runtimeConfig: {
+    public: {
+      // Set with NUXT_PUBLIC_GUEST_EMAIL and NUXT_PUBLIC_GUEST_PASSWORD. Public on
+      // purpose: anyone may sign in as the guest, and RLS limits the guest to
+      // Demo Kitchen. While either is blank, guest access is off.
+      guestEmail: '',
+      guestPassword: ''
+    }
+  },
   fonts: {
     families: [{ name: 'Inter', provider: 'google', weights: [400, 500, 600, 700] }]
   },
