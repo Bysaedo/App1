@@ -1,0 +1,75 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`with the guest settings unset > renders the login page exactly as it was before guest access 1`] = `
+<div
+  class="w-full max-w-sm"
+>
+  <div
+    class="mb-8 text-center"
+  >
+    <span
+      class="text-2xl font-semibold text-harbor-600"
+    >
+      KitchenOps
+    </span>
+  </div>
+  <div
+    class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
+  >
+    <h1
+      class="text-lg font-semibold text-slate-900"
+    >
+      Sign in
+    </h1>
+    <p
+      class="mt-1 text-sm text-slate-500"
+    >
+      Enter your details to reach your inventory.
+    </p>
+    <form
+      class="mt-6 space-y-4"
+      novalidate=""
+    >
+      <div>
+        <label
+          class="block text-sm font-medium text-slate-600"
+          for="email"
+        >
+          Email
+        </label>
+        <input
+          autocomplete="email"
+          class="mt-1 block w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-harbor-500 focus:ring-2 focus:ring-harbor-500/30 focus:outline-none disabled:bg-slate-100"
+          id="email"
+          name="email"
+          placeholder="you@venue.com"
+          required=""
+          type="email"
+        />
+      </div>
+      <div>
+        <label
+          class="block text-sm font-medium text-slate-600"
+          for="password"
+        >
+          Password
+        </label>
+        <input
+          autocomplete="current-password"
+          class="mt-1 block w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900 focus:border-harbor-500 focus:ring-2 focus:ring-harbor-500/30 focus:outline-none disabled:bg-slate-100"
+          id="password"
+          name="password"
+          required=""
+          type="password"
+        />
+      </div>
+      <button
+        class="w-full rounded-md bg-harbor-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-harbor-600 focus:ring-2 focus:ring-harbor-500/40 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+        type="submit"
+      >
+        Sign in
+      </button>
+    </form>
+  </div>
+</div>
+`;
