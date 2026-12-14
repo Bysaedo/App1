@@ -41,9 +41,9 @@ watch(
 async function signOut() {
   signingOut.value = true
   try {
-    // This session only. The default scope ends every session the user has, and
-    // all guests share one user, so one guest leaving would sign out the rest.
-    await supabase.auth.signOut({ scope: 'local' })
+    // A real account signs out everywhere. All guests share one user, so for them
+    // that would sign out every other guest; they end only this session.
+    await supabase.auth.signOut({ scope: isDemo.value ? 'local' : 'global' })
     await navigateTo('/login')
   } finally {
     signingOut.value = false

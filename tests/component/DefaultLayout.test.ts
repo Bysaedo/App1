@@ -3,10 +3,11 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref, watch } from 'vue'
 import DefaultLayout from '../../app/layouts/default.vue'
-import { isDemoOrganization } from '../../app/utils/demo'
+import { DEMO_ORG_ID, isDemoOrganization } from '../../app/utils/demo'
 
 const signOut = vi.fn()
 const navigateTo = vi.fn()
+let currentOrganization: string | null = null
 
 beforeAll(() => {
   Object.assign(globalThis, {
@@ -21,7 +22,7 @@ beforeAll(() => {
     useSupabaseSession: () => ref({ access_token: 'token' }),
     useOrganization: () => ({
       organization: ref(null),
-      organizationId: ref(null),
+      organizationId: ref(currentOrganization),
       state: ref('loading'),
       refresh: () => {}
     })
@@ -33,20 +34,32 @@ beforeEach(() => {
   navigateTo.mockReset()
 })
 
-describe('signing out', () => {
-  it.each(['AppSidebar', 'AppMobileNav'])(
-    'from %s ends this session only, because every guest shares one login',
-    async (name) => {
-      const layout = mount(DefaultLayout, {
-        global: { stubs: { AppMobileNav: true, AppSidebar: true } }
-      })
-      // Supabase's default scope is 'global': one guest leaving would sign out
-      // every other guest.
-      layout.findComponent({ name }).vm.$emit('signOut')
-      await flushPromises()
+const VENUE = '11111111-1111-4111-8111-111111111111'
 
-      expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
-      expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
-    }
-  )
+async function signOutFrom(component: string, organizationId: string | null) {
+  currentOrganization = organizationId
+  const layout = mount(DefaultLayout, {
+    global: { stubs: { AppMobileNav: true, AppSidebar: true, GuestBanner: true } }
+  })
+  layout.findComponent({ name: component }).vm.$emit('signOut')
+  await flushPromises()
+}
+
+describe.each(['AppSidebar', 'AppMobileNav'])('signing out from %s', (component) => {
+  it('ends only this session for a guest, because every guest shares one login', async () => {
+    await signOutFrom(component, DEMO_ORG_ID)
+
+    expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
+  })
+
+  it.each([
+    ['a real account', VENUE],
+    ['an account with no organization', null]
+  ])('ends every session for %s', async (_who, organizationId) => {
+    await signOutFrom(component, organizationId)
+
+    expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'global' })
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
+  })
 })
