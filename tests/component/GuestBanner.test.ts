@@ -18,6 +18,8 @@ beforeAll(() => {
     computed,
     watch,
     isDemoOrganization,
+    useSessionEnded: () => ref(false),
+    useSupabaseCookieRedirect: () => ({ path: ref(null) }),
     useGuest: () => ({ credentials: null, enabled: false }),
     navigateTo: async () => {},
     useRoute: () => ({ path: '/' }),

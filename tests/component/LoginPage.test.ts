@@ -6,12 +6,17 @@ import LoginPage from '../../app/pages/login.vue'
 import AppIcon from '../../app/components/AppIcon.vue'
 import Button from '../../app/components/ui/Button.vue'
 import { useGuest } from '../../app/composables/useGuest'
+import { useSessionEnded } from '../../app/composables/useSessionEnded'
 import { guestCredentials } from '../../app/utils/guest'
+import { internalPath } from '../../app/utils/internalPath'
 
 const signInWithPassword = vi.fn()
 const navigateTo = vi.fn()
 /** Where the redirect middleware interrupted the user, if it did. */
 const pluck = vi.fn()
+const sessionEnded = ref(false)
+
+const SESSION_ENDED = 'Your session ended. Sign in again to continue.'
 
 const NO_GUEST = { guestEmail: '', guestPassword: '' }
 const GUEST = { guestEmail: 'guest@example.com', guestPassword: 'look-around' }
@@ -34,6 +39,9 @@ beforeAll(() => {
     computed,
     useGuest,
     guestCredentials,
+    internalPath,
+    useSessionEnded,
+    useState: () => sessionEnded,
     definePageMeta: () => {},
     useHead: () => {},
     navigateTo,
@@ -45,6 +53,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   publicConfig = NO_GUEST
+  sessionEnded.value = false
   signInWithPassword.mockReset().mockResolvedValue({ error: null })
   navigateTo.mockReset().mockResolvedValue(undefined)
   pluck.mockReset().mockReturnValue(null)
@@ -120,6 +129,32 @@ describe('signing in with an email and password', () => {
     expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/orders')
   })
 
+  it.each(['https://evil.example/orders', '//evil.example', '/\\evil.example', 'orders'])(
+    'goes home rather than to %s, which is not a page in this app',
+    async (saved) => {
+      pluck.mockReturnValue(saved)
+      await signIn('sam@example.com', 'correct horse')
+
+      expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/')
+    }
+  )
+
+  it('explains an expired session, then returns to the saved page', async () => {
+    sessionEnded.value = true
+    pluck.mockReturnValue('/inventory?area=food')
+    expect(mountPage().find('[role="status"]').text()).toBe(SESSION_ENDED)
+
+    sessionEnded.value = true
+    await signIn('sam@example.com', 'correct horse')
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/inventory?area=food')
+  })
+
+  it('explains it once, not on every later visit to the page', () => {
+    sessionEnded.value = true
+    expect(mountPage().text()).toContain(SESSION_ENDED)
+    expect(mountPage().text()).not.toContain(SESSION_ENDED)
+  })
+
   it('explains a wrong password and stays on the page', async () => {
     signInWithPassword.mockResolvedValue({
       error: { code: 'invalid_credentials', message: 'Invalid login credentials', status: 400 }
@@ -168,6 +203,15 @@ describe('continuing as a guest', () => {
     expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/')
     // Cleared as well as ignored, so it can't surprise whoever signs in next.
     expect(pluck).toHaveBeenCalledOnce()
+  })
+
+  it('goes home after an expired session too', async () => {
+    sessionEnded.value = true
+    pluck.mockReturnValue('/inventory/a-venue-product')
+    const wrapper = await continueAsGuest()
+
+    expect(wrapper.text()).toContain(SESSION_ENDED)
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/')
   })
 
   it('ignores anything typed in the form', async () => {

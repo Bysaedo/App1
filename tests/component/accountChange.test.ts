@@ -72,6 +72,8 @@ beforeAll(() => {
     isDemoOrganization,
     navigateTo,
     useAsyncData,
+    useSessionEnded: () => ref(false),
+    useSupabaseCookieRedirect: () => ({ path: ref(null) }),
     useGuest: () => ({ credentials: null, enabled: false }),
     useOrganization,
     useSignedInUserId,

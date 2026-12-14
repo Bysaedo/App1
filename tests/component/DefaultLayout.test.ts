@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { describe, it, expect, afterEach, beforeAll, beforeEach, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { computed, ref, watch } from 'vue'
 import DefaultLayout from '../../app/layouts/default.vue'
+import { useSessionEnded } from '../../app/composables/useSessionEnded'
 import { useGuest } from '../../app/composables/useGuest'
 import { accessTokenClaims } from '../../app/utils/accessToken'
 import { DEMO_ORG_ID, isDemoOrganization } from '../../app/utils/demo'
@@ -22,7 +23,9 @@ type OrgState = 'loading' | 'ready' | 'none' | 'error'
 let publicConfig = GUEST_ON
 let organizationId: string | null = null
 let orgState: OrgState = 'ready'
-let token = ''
+const session = ref<{ access_token: string } | null>(null)
+const sessionEnded = ref(false)
+const savedPage = ref<string | null>(null)
 let user: { sub: string; email: string } | null = null
 
 beforeAll(() => {
@@ -37,10 +40,13 @@ beforeAll(() => {
     navigateTo,
     useGuest,
     useRuntimeConfig: () => ({ public: publicConfig }),
-    useRoute: () => ({ path: '/' }),
+    useRoute: () => ({ path: '/inventory', fullPath: '/inventory?area=food' }),
     useSupabaseClient: () => ({ auth: { signOut } }),
     useSupabaseUser: () => ref(user),
-    useSupabaseSession: () => ref({ access_token: token }),
+    useSupabaseSession: () => session,
+    useSupabaseCookieRedirect: () => ({ path: savedPage }),
+    useSessionEnded,
+    useState: () => sessionEnded,
     useOrganization: () => ({
       organization: ref(null),
       organizationId: ref(organizationId),
@@ -50,10 +56,15 @@ beforeAll(() => {
   })
 })
 
+// A layout left mounted would react to the next test's session.
+enableAutoUnmount(afterEach)
+
 beforeEach(() => {
   signOut.mockReset().mockResolvedValue({ error: null })
   navigateTo.mockReset()
   publicConfig = GUEST_ON
+  sessionEnded.value = false
+  savedPage.value = null
 })
 
 const VENUE = '11111111-1111-4111-8111-111111111111'
@@ -65,18 +76,26 @@ interface Account {
 }
 
 /** Signs in as `email`, by token alone: the user check may have failed. */
-async function signOutFrom(component: string, { email, state, organization = null }: Account) {
+function signInAs({ email, state, organization = null }: Account) {
   organizationId = organization
   orgState = state
-  token = fakeAccessToken({ sub: 'someone', email })
+  session.value = { access_token: fakeAccessToken({ sub: 'someone', email }) }
   user = null
+}
+
+async function signOutFrom(component: string, account: Account) {
+  signInAs(account)
   await pressSignOut(component)
 }
 
-async function pressSignOut(component: string) {
-  const layout = mount(DefaultLayout, {
+function mountLayout() {
+  return mount(DefaultLayout, {
     global: { stubs: { AppMobileNav: true, AppSidebar: true, GuestBanner: true } }
   })
+}
+
+async function pressSignOut(component: string) {
+  const layout = mountLayout()
   layout.findComponent({ name: component }).vm.$emit('signOut')
   await flushPromises()
 }
@@ -139,7 +158,7 @@ describe('telling a guest from a real account when signing out', () => {
   it('uses the checked user when the token cannot be read', async () => {
     organizationId = null
     orgState = 'error'
-    token = 'unreadable'
+    session.value = { access_token: 'unreadable' }
     user = { sub: 'guest-user', email: GUEST_EMAIL }
     await pressSignOut('AppSidebar')
     expectSignedOut('local')
@@ -149,5 +168,49 @@ describe('telling a guest from a real account when signing out', () => {
     publicConfig = GUEST_OFF
     await signOutFrom('AppSidebar', { email: '', state: 'error' })
     expectSignedOut('global')
+  })
+})
+
+describe('when the session ends without signing out here', () => {
+  async function expire(account: Account) {
+    signInAs(account)
+    mountLayout()
+    session.value = null
+    await flushPromises()
+  }
+
+  it('remembers the page, filters included, and says why at login', async () => {
+    await expire({ email: MANAGER_EMAIL, state: 'ready', organization: VENUE })
+
+    expect(savedPage.value).toBe('/inventory?area=food')
+    expect(sessionEnded.value).toBe(true)
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
+  })
+
+  // The next person to sign in may be the venue, and it isn't their page.
+  it.each<[string, OrgState, string | null]>([
+    ['is ready', 'ready', DEMO_ORG_ID],
+    ['failed to load', 'error', null]
+  ])(
+    "does not remember a guest's page when the organization %s",
+    async (_w, state, organization) => {
+      await expire({ email: GUEST_EMAIL, state, organization })
+
+      expect(savedPage.value).toBeNull()
+      expect(sessionEnded.value).toBe(true)
+      expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
+    }
+  )
+
+  it('does neither when the person pressed sign out', async () => {
+    signOut.mockImplementation(async () => {
+      session.value = null
+      return { error: null }
+    })
+    await signOutFrom('AppSidebar', { email: MANAGER_EMAIL, state: 'ready', organization: VENUE })
+
+    expect(savedPage.value).toBeNull()
+    expect(sessionEnded.value).toBe(false)
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
   })
 })
