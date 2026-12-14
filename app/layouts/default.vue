@@ -29,7 +29,9 @@ const signingOut = ref(false)
 async function signOut() {
   signingOut.value = true
   try {
-    await supabase.auth.signOut()
+    // This session only. The default scope ends every session the user has, and
+    // all guests share one user, so one guest leaving would sign out the rest.
+    await supabase.auth.signOut({ scope: 'local' })
     await navigateTo('/login')
   } finally {
     signingOut.value = false
