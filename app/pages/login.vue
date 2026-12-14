@@ -10,11 +10,21 @@ useHead({ title: 'Sign in · KitchenOps' })
 
 const supabase = useSupabaseClient()
 const redirectInfo = useSupabaseCookieRedirect()
+const guest = useGuest()
 
 const email = ref('')
 const password = ref('')
 const pending = ref(false)
+const guestPending = ref(false)
 const errorMessage = ref<string | null>(null)
+
+function isRateLimited(err: AuthError): boolean {
+  return (
+    err.status === 429 ||
+    err.code === 'over_request_rate_limit' ||
+    /rate limit/i.test(err.message ?? '')
+  )
+}
 
 /**
  * Supabase returns machine codes plus terse English messages. A few of these
@@ -32,37 +42,63 @@ function friendlyAuthError(err: AuthError): string {
   if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) {
     return 'This account has not been confirmed yet. Open it in the Supabase dashboard and confirm the email address.'
   }
-  if (err.status === 429 || code === 'over_request_rate_limit' || /rate limit/i.test(message)) {
+  if (isRateLimited(err)) {
     return 'Too many sign-in attempts. Wait a minute, then try again.'
   }
   return message || 'Could not sign in. Please try again.'
 }
 
-async function signIn() {
+/**
+ * A visitor never typed the guest's login, so "check your password" or "open
+ * the Supabase dashboard" would be advice they cannot act on. Usually it means
+ * another visitor changed the login, which `npm run demo:reset` puts back.
+ */
+function guestAuthError(err: AuthError): string {
+  if (isRateLimited(err)) return friendlyAuthError(err)
+  return 'The demo is unavailable right now. Please try again later.'
+}
+
+async function signInWith(
+  credentials: { email: string; password: string },
+  describeError: (err: AuthError) => string,
+  destination: (intended: string | null | undefined) => string
+) {
   pending.value = true
   errorMessage.value = null
 
   try {
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.value.trim(),
-      password: password.value
-    })
+    const { error } = await supabase.auth.signInWithPassword(credentials)
 
     if (error) {
-      errorMessage.value = friendlyAuthError(error)
+      errorMessage.value = describeError(error)
       return
     }
 
-    // Return the user to wherever the redirect middleware interrupted them,
-    // falling back to home. Reading the cookie clears it.
-    const intended = redirectInfo.pluck()
-    await navigateTo(intended || '/')
+    // Where the redirect middleware interrupted someone, if it did. Reading the
+    // cookie clears it.
+    await navigateTo(destination(redirectInfo.pluck()))
   } catch {
     // Thrown rather than returned: network down, DNS failure, bad SUPABASE_URL.
     errorMessage.value = 'Could not reach the server. Check your connection and try again.'
   } finally {
     pending.value = false
   }
+}
+
+function signIn() {
+  return signInWith(
+    { email: email.value.trim(), password: password.value },
+    friendlyAuthError,
+    (intended) => intended || '/'
+  )
+}
+
+async function signInAsGuest() {
+  if (!guest.credentials) return
+  guestPending.value = true
+  // Always home: the saved page may belong to another account on this browser.
+  await signInWith(guest.credentials, guestAuthError, () => '/')
+  guestPending.value = false
 }
 </script>
 
@@ -120,9 +156,26 @@ async function signIn() {
           :disabled="pending"
           class="w-full rounded-md bg-harbor-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-harbor-600 focus:ring-2 focus:ring-harbor-500/40 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {{ pending ? 'Signing in…' : 'Sign in' }}
+          {{ pending && !guestPending ? 'Signing in…' : 'Sign in' }}
         </button>
       </form>
+
+      <div v-if="guest.enabled">
+        <div class="my-4 flex items-center gap-3 text-sm text-slate-500">
+          <span class="h-px flex-1 bg-slate-200" aria-hidden="true" />
+          or
+          <span class="h-px flex-1 bg-slate-200" aria-hidden="true" />
+        </div>
+        <UiButton
+          variant="outline"
+          block
+          :disabled="pending"
+          :loading="guestPending"
+          @click="signInAsGuest"
+        >
+          Continue as guest
+        </UiButton>
+      </div>
     </div>
   </div>
 </template>

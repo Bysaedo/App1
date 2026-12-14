@@ -368,6 +368,15 @@ function toggleLoading() {
       </UiCard>
     </section>
 
+    <!-- ================================================== guest banner -->
+    <section>
+      <h2 class="text-lg font-semibold text-slate-900">Guest banner</h2>
+      <p class="mt-1 text-sm text-slate-500">
+        Shown above every page in Demo Kitchen. Teal, because it says nothing about stock.
+      </p>
+      <GuestBanner class="mt-4" />
+    </section>
+
     <!-- ================================================== form fields -->
     <section>
       <h2 class="text-lg font-semibold text-slate-900">Form fields</h2>

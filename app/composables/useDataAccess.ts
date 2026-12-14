@@ -85,23 +85,23 @@ export async function runMutation<T>(
  *
  * Watching the user id is what stops a signed-out empty list persisting after
  * sign-in — the same failure the organization composable guards against. It
- * watches the id rather than the user object so a token refresh, which swaps in
- * a new object for the same person, does not trigger a pointless refetch.
+ * watches the last known id rather than the user object, so a token refresh or a
+ * brief loss of the user neither refetches the list nor empties it.
  */
 export function useEntityList<T>(key: string, fetcher: () => Promise<T[]>) {
-  const user = useSupabaseUser()
+  const userId = useSignedInUserId()
 
   const { data, status, error, refresh } = useAsyncData<T[]>(
     key,
     async () => {
-      // Signed out: nothing is readable, and RLS would return an empty set
+      // Nobody known yet: nothing is readable, and RLS would return an empty set
       // anyway. Returning early skips a round trip that can only be empty.
-      if (!user.value) return []
+      if (!userId.value) return []
       return await fetcher()
     },
     {
       default: () => [],
-      watch: [() => user.value?.id]
+      watch: [userId]
     }
   )
 

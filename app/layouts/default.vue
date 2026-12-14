@@ -6,21 +6,44 @@
  * data and owns the organization gate. Keeping the chrome prop-driven is what
  * lets /_ui render the same shell from fabricated values.
  *
- * The three non-ready organization states are handled in the content area only.
+ * The non-ready organization states are handled in the content area only.
  * The sidebar — and with it sign out — stays rendered in every one of them, so a
  * user who lands in "no organization" is never trapped in a shell with no exit.
  */
 const route = useRoute()
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
-const { organization, state: orgState, refresh: refreshOrganization } = useOrganization()
+const session = useSupabaseSession()
+const {
+  organization,
+  organizationId,
+  state: orgState,
+  refresh: refreshOrganization
+} = useOrganization()
+
+// Keyed off the organization, not the email: a guest can change the guest
+// login's address, and the banner should survive that.
+const isDemo = computed(() => isDemoOrganization(organizationId.value))
 
 const signingOut = ref(false)
+
+// The session ended without anyone pressing sign out here: it expired, or they
+// signed out in another tab. Losing only the user is not this; see
+// useSignedInUserId.
+watch(
+  session,
+  (current) => {
+    if (!current && !signingOut.value) void navigateTo('/login')
+  },
+  { immediate: true }
+)
 
 async function signOut() {
   signingOut.value = true
   try {
-    await supabase.auth.signOut()
+    // A real account signs out everywhere. All guests share one user, so for them
+    // that would sign out every other guest; they end only this session.
+    await supabase.auth.signOut({ scope: isDemo.value ? 'local' : 'global' })
     await navigateTo('/login')
   } finally {
     signingOut.value = false
@@ -48,6 +71,8 @@ async function signOut() {
       />
 
       <main class="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
+        <GuestBanner v-if="isDemo" class="mb-6" />
+
         <!-- Resolving. Usually invisible: the lookup runs during SSR, so the
              page normally arrives already resolved. -->
         <div v-if="orgState === 'loading'" class="max-w-3xl animate-pulse space-y-3">
@@ -97,7 +122,7 @@ async function signOut() {
           </div>
         </div>
 
-        <slot v-else />
+        <slot v-else-if="orgState === 'ready'" />
       </main>
     </div>
   </div>
