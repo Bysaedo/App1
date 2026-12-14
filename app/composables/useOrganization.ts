@@ -56,9 +56,11 @@ export const useOrganization = () => {
       // null resolved while signed out would persist after sign-in and every
       // page would render the "no organization" state for a valid user.
       //
-      // Watching `user.value?.id` rather than `user` avoids pointless refetches
-      // when the module swaps in a new user object on token refresh.
-      watch: [() => user.value?.id]
+      // Watching the user's id rather than `user` avoids pointless refetches
+      // when the module swaps in a new user object on token refresh. The id is
+      // `sub`: useSupabaseUser() returns JWT claims, which have no `id`, and
+      // their type allows any property, so the compiler won't catch a mistake.
+      watch: [() => user.value?.sub]
     }
   )
 

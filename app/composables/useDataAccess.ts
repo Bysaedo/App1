@@ -86,7 +86,8 @@ export async function runMutation<T>(
  * Watching the user id is what stops a signed-out empty list persisting after
  * sign-in — the same failure the organization composable guards against. It
  * watches the id rather than the user object so a token refresh, which swaps in
- * a new object for the same person, does not trigger a pointless refetch.
+ * a new object for the same person, does not trigger a pointless refetch. The id
+ * is `sub`, because useSupabaseUser() returns JWT claims, which have no `id`.
  */
 export function useEntityList<T>(key: string, fetcher: () => Promise<T[]>) {
   const user = useSupabaseUser()
@@ -101,7 +102,7 @@ export function useEntityList<T>(key: string, fetcher: () => Promise<T[]>) {
     },
     {
       default: () => [],
-      watch: [() => user.value?.id]
+      watch: [() => user.value?.sub]
     }
   )
 
