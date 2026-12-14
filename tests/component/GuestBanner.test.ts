@@ -18,6 +18,7 @@ beforeAll(() => {
     computed,
     watch,
     isDemoOrganization,
+    useSignedInUserId: () => ref(null),
     useSessionEnded: () => ref(false),
     useSignOutNotice: () => ({ announce: () => {}, wasAnnounced: () => false }),
     useSupabaseCookieRedirect: () => ({ path: ref(null) }),

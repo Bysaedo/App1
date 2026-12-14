@@ -12,6 +12,8 @@ import { guestCredentials, isGuestEmail } from '../../app/utils/guest'
 import { fakeAccessToken } from '../stubs/access-token'
 
 const signOut = vi.fn()
+/** Reads the browser's stored session, which can be newer than the tab's copy. */
+const getSession = vi.fn()
 const navigateTo = vi.fn()
 
 const GUEST_EMAIL = 'guest@example.com'
@@ -43,11 +45,13 @@ beforeAll(() => {
     useGuest,
     useRuntimeConfig: () => ({ public: publicConfig }),
     useRoute: () => ({ path: '/inventory', fullPath: '/inventory?area=food' }),
-    useSupabaseClient: () => ({ auth: { signOut } }),
+    useSupabaseClient: () => ({ auth: { getSession, signOut } }),
     useSupabaseUser: () => ref(user),
     useSupabaseSession: () => session,
     useSupabaseCookieRedirect: () => ({ path: savedPage }),
     useSessionEnded,
+    // Who the organization was looked up for: the user this tab knows about.
+    useSignedInUserId: () => ref(accessTokenClaims(session.value?.access_token)?.sub ?? null),
     useSignOutNotice,
     onBeforeUnmount,
     onMounted,
@@ -67,6 +71,9 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   session = ref(null)
   signOut.mockReset().mockResolvedValue({ error: null })
+  getSession
+    .mockReset()
+    .mockImplementation(async () => ({ data: { session: session.value }, error: null }))
   navigateTo.mockReset()
   publicConfig = GUEST_ON
   sessionEnded.value = false
@@ -279,5 +286,48 @@ describe('signing out in another tab', () => {
 
     expect(sessionEnded.value).toBe(true)
     expect(savedPage.value).toBe('/inventory?area=food')
+  })
+})
+
+describe('signing out of a tab that missed an account switch', () => {
+  const GUEST_TOKEN = fakeAccessToken({ sub: 'guest', email: GUEST_EMAIL, session_id: 'guest-1' })
+  const VENUE_TOKEN = fakeAccessToken({ sub: 'venue', email: MANAGER_EMAIL, session_id: 'venue-1' })
+
+  async function signOutWhen(shown: string, organization: string, stored: string | null) {
+    organizationId = organization
+    orgState = 'ready'
+    session.value = { access_token: shown }
+    getSession.mockResolvedValue({
+      data: { session: stored && { access_token: stored } },
+      error: null
+    })
+    await pressSignOut('AppSidebar')
+  }
+
+  it("signs out everywhere when the tab shows the demo but the session is the venue's", async () => {
+    await signOutWhen(GUEST_TOKEN, DEMO_ORG_ID, VENUE_TOKEN)
+    expectSignedOut('global')
+  })
+
+  it("ends only this session when the tab shows the venue but the session is the guest's", async () => {
+    await signOutWhen(VENUE_TOKEN, VENUE, GUEST_TOKEN)
+    expectSignedOut('local')
+  })
+
+  it('goes by what the tab shows when there is no stored session to read', async () => {
+    await signOutWhen(GUEST_TOKEN, DEMO_ORG_ID, null)
+    expectSignedOut('local')
+  })
+
+  it('tells the other tabs about the session that is really ending', async () => {
+    const heard: string[] = []
+    const otherTab = new BroadcastChannel('kitchenops-sign-out')
+    otherTab.onmessage = (event) => heard.push(event.data)
+    try {
+      await signOutWhen(GUEST_TOKEN, DEMO_ORG_ID, VENUE_TOKEN)
+      await vi.waitFor(() => expect(heard).toEqual(['venue-1']))
+    } finally {
+      otherTab.close()
+    }
   })
 })

@@ -16,6 +16,7 @@ const user = useSupabaseUser()
 const session = useSupabaseSession()
 const guest = useGuest()
 const redirectInfo = useSupabaseCookieRedirect()
+const userId = useSignedInUserId()
 const sessionEnded = useSessionEnded()
 const signOutNotice = useSignOutNotice()
 const {
@@ -35,13 +36,15 @@ const orgReady = computed(() => orgState.value === 'ready')
 const orgName = computed(() => (orgReady.value ? organization.value?.name : undefined))
 
 /**
- * Whether a session is the guest's. The organization decides when it is
- * known. While it is loading or its lookup failed, the email has to do: taking
- * a guest for a real account would sign out every other guest.
+ * Whether a session is the guest's. The organization decides when it is known
+ * and was looked up for this session's user. Otherwise the email has to do:
+ * taking a guest for a real account would sign out every other guest.
  */
 function isGuestSession(current: typeof session.value): boolean {
-  if (orgReady.value) return isDemo.value
-  const email = accessTokenClaims(current?.access_token)?.email ?? user.value?.email
+  const claims = accessTokenClaims(current?.access_token)
+  const sameUser = !claims || claims.sub === userId.value
+  if (orgReady.value && sameUser) return isDemo.value
+  const email = claims?.email ?? user.value?.email
   return isGuestEmail(email, guest.credentials)
 }
 
@@ -69,10 +72,14 @@ watch(
 async function signOut() {
   signingOut.value = true
   try {
-    signOutNotice.announce(session.value?.access_token)
+    // Read afresh: signing out ends the stored session, and this tab may not have
+    // noticed yet that it now belongs to another account.
+    const { data } = await supabase.auth.getSession()
+    const current = data.session ?? session.value
+    signOutNotice.announce(current?.access_token)
     // A real account signs out everywhere. All guests share one user, so for them
     // that would sign out every other guest; they end only this session.
-    await supabase.auth.signOut({ scope: isGuestSession(session.value) ? 'local' : 'global' })
+    await supabase.auth.signOut({ scope: isGuestSession(current) ? 'local' : 'global' })
     await navigateTo('/login')
   } finally {
     signingOut.value = false
