@@ -4,11 +4,14 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { computed, effectScope, ref, watch, type Ref } from 'vue'
 import DefaultLayout from '../../app/layouts/default.vue'
 import AppIcon from '../../app/components/AppIcon.vue'
+import AppSidebar from '../../app/components/AppSidebar.vue'
 import GuestBanner from '../../app/components/GuestBanner.vue'
 import { useEntityList } from '../../app/composables/useDataAccess'
 import { useOrganization } from '../../app/composables/useOrganization'
 import { useSignedInUserId } from '../../app/composables/useSignedInUserId'
+import { accessTokenClaims } from '../../app/utils/accessToken'
 import { DEMO_ORG_ID, DEMO_ORG_NAME, isDemoOrganization } from '../../app/utils/demo'
+import { fakeAccessToken } from '../stubs/access-token'
 import { useAsyncData } from '../stubs/async-data'
 
 /**
@@ -65,6 +68,7 @@ beforeAll(() => {
     ref,
     computed,
     watch,
+    accessTokenClaims,
     isDemoOrganization,
     navigateTo,
     useAsyncData,
@@ -92,8 +96,27 @@ beforeEach(() => {
 
 function signInAs(claims: Claims) {
   signedInAs = claims.sub
-  session.value = { access_token: `token for ${claims.sub}` }
+  session.value = { access_token: fakeAccessToken(claims) }
   user.value = claims
+}
+
+/** The session is now this account's, but the check that says who it is failed. */
+function signInUnchecked(claims: Claims) {
+  signedInAs = claims.sub
+  session.value = { access_token: fakeAccessToken(claims) }
+  // Never the new claims, not even for a moment: the app would notice them.
+  user.value = null
+}
+
+/** Holds the next lookup open, to see the screen before the answer arrives. */
+function holdNextLookup() {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  lookUp.mockImplementationOnce(async () => {
+    await held
+    return { data: ORGANIZATIONS[signedInAs] ?? null, error: null }
+  })
+  return release
 }
 
 /** A typical page, with something half-typed into it. */
@@ -101,12 +124,12 @@ const PAGE = '<p>Page content</p><input id="count" />'
 
 async function openApp(as: Claims | null) {
   if (as) signInAs(as)
-  // Signed in, but the claims have not arrived yet.
+  // Signed in, but nothing says who as yet: no claims, and an unreadable token.
   else session.value = { access_token: 'token' }
   const layout = mount(DefaultLayout, {
     slots: { default: PAGE },
     global: {
-      components: { GuestBanner, AppIcon },
+      components: { GuestBanner, AppIcon, AppSidebar },
       stubs: { AppMobileNav: true, AppSidebar: true }
     }
   })
@@ -211,12 +234,7 @@ describe('losing the user while a page is open', () => {
       await flushPromises()
     }
 
-    // Hold the lookup open, to see the screen before the answer arrives.
-    let answer = () => {}
-    lookUp.mockImplementationOnce(async () => {
-      await new Promise<void>((resolve) => (answer = resolve))
-      return { data: ORGANIZATIONS[MANAGER.sub]!, error: null }
-    })
+    const answer = holdNextLookup()
     signInAs(MANAGER)
     await flushPromises()
     expect(layout.text()).not.toContain('Page content')
@@ -228,6 +246,104 @@ describe('losing the user while a page is open', () => {
     const fresh = layout.find<HTMLInputElement>('#count').element
     expect(fresh).not.toBe(input)
     expect(fresh.value).toBe('')
+  })
+})
+
+const shownOrganization = (layout: Awaited<ReturnType<typeof openApp>>) =>
+  layout.findComponent(AppSidebar).props('orgName')
+
+describe('when the check that says who is signed in fails', () => {
+  async function openAndType(as: Claims) {
+    const layout = await openApp(as)
+    const input = layout.find<HTMLInputElement>('#count').element
+    input.value = '7.5'
+    return { layout, input }
+  }
+
+  it('drops the page and the banner when the session is now a different user', async () => {
+    const { layout, input } = await openAndType(GUEST)
+    expect(layout.text()).toContain(BANNER)
+    expect(shownOrganization(layout)).toBe(DEMO_ORG_NAME)
+
+    const answer = holdNextLookup()
+    signInUnchecked(MANAGER)
+    await flushPromises()
+
+    // Before the new organization is known, nothing may still say "demo".
+    expect(layout.text()).not.toContain('Page content')
+    expect(layout.text()).not.toContain(BANNER)
+    expect(shownOrganization(layout)).toBeUndefined()
+
+    answer()
+    await flushPromises()
+    expect(lookUp).toHaveBeenCalledTimes(2)
+    expect(layout.text()).not.toContain(BANNER)
+    expect(shownOrganization(layout)).toBe('The Venue')
+    const fresh = layout.find<HTMLInputElement>('#count').element
+    expect(fresh).not.toBe(input)
+    expect(fresh.value).toBe('')
+  })
+
+  it('shows no banner when the new lookup fails too', async () => {
+    const { layout } = await openAndType(GUEST)
+
+    lookUp.mockRejectedValueOnce(new Error('offline'))
+    signInUnchecked(MANAGER)
+    await flushPromises()
+
+    expect(layout.text()).toContain("Couldn't load your workspace")
+    expect(layout.text()).not.toContain(BANNER)
+    expect(layout.text()).not.toContain('Page content')
+  })
+
+  it('notices the switch even if the user was lost first', async () => {
+    const { layout } = await openAndType(GUEST)
+    user.value = null
+    await flushPromises()
+
+    signInUnchecked(MANAGER)
+    await flushPromises()
+
+    expect(lookUp).toHaveBeenCalledTimes(2)
+    expect(layout.text()).not.toContain(BANNER)
+  })
+
+  it('believes the session when a late answer about the old user arrives', async () => {
+    const { layout } = await openAndType(GUEST)
+    signInUnchecked(MANAGER)
+    await flushPromises()
+
+    // The old user's check finishing late, then the new user's failing.
+    user.value = GUEST
+    await flushPromises()
+    user.value = null
+    await flushPromises()
+
+    expect(layout.text()).not.toContain(BANNER)
+    expect(layout.text()).toContain('Page content')
+  })
+
+  it('keeps the page, and what was typed, when the new token is the same user', async () => {
+    const { layout, input } = await openAndType(GUEST)
+
+    signInUnchecked({ ...GUEST, exp: 2 })
+    await flushPromises()
+
+    expect(layout.find('#count').element).toBe(input)
+    expect(input.value).toBe('7.5')
+    expect(layout.text()).toContain(BANNER)
+    expect(lookUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the page when the token cannot be read', async () => {
+    const { layout, input } = await openAndType(GUEST)
+
+    session.value = { access_token: 'unreadable' }
+    user.value = null
+    await flushPromises()
+
+    expect(layout.find('#count').element).toBe(input)
+    expect(lookUp).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -273,6 +389,16 @@ describe('useEntityList', () => {
     expect(data.value).toEqual(['row for guest-user'])
 
     signInAs(MANAGER)
+    await flushPromises()
+    expect(data.value).toEqual(['row for venue-user'])
+  })
+
+  it('fetches again when only the session says the user is new', async () => {
+    signInAs(GUEST)
+    const { data } = useEntityList('rows', async () => [`row for ${signedInAs}`])
+    await flushPromises()
+
+    signInUnchecked(MANAGER)
     await flushPromises()
     expect(data.value).toEqual(['row for venue-user'])
   })

@@ -25,6 +25,11 @@ const {
 // login's address, and the banner should survive that.
 const isDemo = computed(() => isDemoOrganization(organizationId.value))
 
+// While a lookup runs, `organization` is still the previous answer, which after
+// an account switch is someone else's. Nothing names it until it is confirmed.
+const orgReady = computed(() => orgState.value === 'ready')
+const orgName = computed(() => (orgReady.value ? organization.value?.name : undefined))
+
 const signingOut = ref(false)
 
 // The session ended without anyone pressing sign out here: it expired, or they
@@ -55,7 +60,7 @@ async function signOut() {
   <div class="min-h-dvh bg-slate-100 text-slate-900">
     <AppMobileNav
       :current-path="route.path"
-      :org-name="organization?.name"
+      :org-name="orgName"
       :user-email="user?.email"
       :signing-out="signingOut"
       @sign-out="signOut"
@@ -64,14 +69,14 @@ async function signOut() {
     <div class="flex">
       <AppSidebar
         :current-path="route.path"
-        :org-name="organization?.name"
+        :org-name="orgName"
         :user-email="user?.email"
         :signing-out="signingOut"
         @sign-out="signOut"
       />
 
       <main class="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
-        <GuestBanner v-if="isDemo" class="mb-6" />
+        <GuestBanner v-if="orgReady && isDemo" class="mb-6" />
 
         <!-- Resolving. Usually invisible: the lookup runs during SSR, so the
              page normally arrives already resolved. -->
@@ -122,7 +127,7 @@ async function signOut() {
           </div>
         </div>
 
-        <slot v-else-if="orgState === 'ready'" />
+        <slot v-else-if="orgReady" />
       </main>
     </div>
   </div>
