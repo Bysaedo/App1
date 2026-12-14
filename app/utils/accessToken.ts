@@ -1,4 +1,4 @@
-export type AccessTokenClaims = { sub: string; email?: string }
+export type AccessTokenClaims = { sub: string; email?: string; sessionId?: string }
 
 /**
  * Who an access token says it is for, or null if it can't be read.
@@ -12,10 +12,14 @@ export function accessTokenClaims(token: string | null | undefined): AccessToken
     const payload = token!.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')
     // atob gives one character per byte; names outside ASCII need decoding.
     const bytes = Uint8Array.from(atob(payload), (char) => char.charCodeAt(0))
-    const { sub, email } = JSON.parse(new TextDecoder().decode(bytes))
+    const { sub, email, session_id: sessionId } = JSON.parse(new TextDecoder().decode(bytes))
 
     if (typeof sub !== 'string' || !sub) return null
-    return typeof email === 'string' ? { sub, email } : { sub }
+    return {
+      sub,
+      ...(typeof email === 'string' && { email }),
+      ...(typeof sessionId === 'string' && { sessionId })
+    }
   } catch {
     return null
   }

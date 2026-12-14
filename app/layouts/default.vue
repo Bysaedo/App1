@@ -17,6 +17,7 @@ const session = useSupabaseSession()
 const guest = useGuest()
 const redirectInfo = useSupabaseCookieRedirect()
 const sessionEnded = useSessionEnded()
+const signOutNotice = useSignOutNotice()
 const {
   organization,
   organizationId,
@@ -53,7 +54,8 @@ watch(
   session,
   (current, previous) => {
     if (current || signingOut.value) return
-    if (previous) {
+    // Signed out on purpose in another tab: nothing to explain or come back to.
+    if (previous && !signOutNotice.wasAnnounced(previous.access_token)) {
       sessionEnded.value = true
       // Signing in again returns here. Not for a guest: they always start at
       // home, and the next person to sign in may have another account.
@@ -67,6 +69,7 @@ watch(
 async function signOut() {
   signingOut.value = true
   try {
+    signOutNotice.announce(session.value?.access_token)
     // A real account signs out everywhere. All guests share one user, so for them
     // that would sign out every other guest; they end only this session.
     await supabase.auth.signOut({ scope: isGuestSession(session.value) ? 'local' : 'global' })

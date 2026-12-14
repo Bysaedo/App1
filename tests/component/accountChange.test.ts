@@ -73,6 +73,7 @@ beforeAll(() => {
     navigateTo,
     useAsyncData,
     useSessionEnded: () => ref(false),
+    useSignOutNotice: () => ({ announce: () => {}, wasAnnounced: () => false }),
     useSupabaseCookieRedirect: () => ({ path: ref(null) }),
     useGuest: () => ({ credentials: null, enabled: false }),
     useOrganization,

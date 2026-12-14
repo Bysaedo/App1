@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DefaultLayout from '../../app/layouts/default.vue'
 import { useSessionEnded } from '../../app/composables/useSessionEnded'
+import { useSignOutNotice } from '../../app/composables/useSignOutNotice'
 import { useGuest } from '../../app/composables/useGuest'
 import { accessTokenClaims } from '../../app/utils/accessToken'
 import { DEMO_ORG_ID, isDemoOrganization } from '../../app/utils/demo'
@@ -23,7 +24,8 @@ type OrgState = 'loading' | 'ready' | 'none' | 'error'
 let publicConfig = GUEST_ON
 let organizationId: string | null = null
 let orgState: OrgState = 'ready'
-const session = ref<{ access_token: string } | null>(null)
+/** The tab being mounted. Each browser tab has its own copy of the session. */
+let session = ref<{ access_token: string } | null>(null)
 const sessionEnded = ref(false)
 const savedPage = ref<string | null>(null)
 let user: { sub: string; email: string } | null = null
@@ -46,6 +48,9 @@ beforeAll(() => {
     useSupabaseSession: () => session,
     useSupabaseCookieRedirect: () => ({ path: savedPage }),
     useSessionEnded,
+    useSignOutNotice,
+    onBeforeUnmount,
+    onMounted,
     useState: () => sessionEnded,
     useOrganization: () => ({
       organization: ref(null),
@@ -60,6 +65,7 @@ beforeAll(() => {
 enableAutoUnmount(afterEach)
 
 beforeEach(() => {
+  session = ref(null)
   signOut.mockReset().mockResolvedValue({ error: null })
   navigateTo.mockReset()
   publicConfig = GUEST_ON
@@ -212,5 +218,66 @@ describe('when the session ends without signing out here', () => {
     expect(savedPage.value).toBeNull()
     expect(sessionEnded.value).toBe(false)
     expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
+  })
+})
+
+describe('signing out in another tab', () => {
+  const tokenFor = (sessionId: string) => ({
+    access_token: fakeAccessToken({
+      sub: 'venue-user',
+      email: MANAGER_EMAIL,
+      session_id: sessionId
+    })
+  })
+
+  /** A tab of its own: the real layout, with its own copy of the session. */
+  function openTab(sessionId: string) {
+    organizationId = VENUE
+    orgState = 'ready'
+    session = ref(tokenFor(sessionId))
+    return { session, layout: mountLayout() }
+  }
+
+  /** Long enough for a message between tabs, as the sign-out request is. */
+  const requestTime = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+  it('goes to login without a message or a saved page', async () => {
+    const pressed = openTab('session-1')
+    const other = openTab('session-1')
+    signOut.mockImplementation(async () => {
+      await requestTime()
+      // Supabase then clears the session in every tab.
+      other.session.value = null
+      pressed.session.value = null
+      return { error: null }
+    })
+
+    pressed.layout.findComponent({ name: 'AppSidebar' }).vm.$emit('signOut')
+    await vi.waitFor(() => expect(navigateTo).toHaveBeenCalledTimes(2))
+
+    expect(navigateTo.mock.calls).toEqual([['/login'], ['/login']])
+    expect(sessionEnded.value).toBe(false)
+    expect(savedPage.value).toBeNull()
+  })
+
+  it('still explains a later session expiring', async () => {
+    const pressed = openTab('session-1')
+    const other = openTab('session-1')
+    signOut.mockImplementation(async () => {
+      await requestTime()
+      return { error: null }
+    })
+    pressed.layout.findComponent({ name: 'AppSidebar' }).vm.$emit('signOut')
+    await requestTime()
+    await flushPromises()
+
+    // Signed in again since, and nobody signed out of that session.
+    other.session.value = tokenFor('session-2')
+    await flushPromises()
+    other.session.value = null
+    await flushPromises()
+
+    expect(sessionEnded.value).toBe(true)
+    expect(savedPage.value).toBe('/inventory?area=food')
   })
 })

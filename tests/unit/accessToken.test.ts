@@ -16,6 +16,11 @@ describe('accessTokenClaims', () => {
     expect(accessTokenClaims(token)).toEqual(claims)
   })
 
+  it('reads which session it belongs to', () => {
+    const token = fakeAccessToken({ sub: 'user-1', session_id: 'session-1' })
+    expect(accessTokenClaims(token)).toEqual({ sub: 'user-1', sessionId: 'session-1' })
+  })
+
   it('leaves the email out when the token has none', () => {
     expect(accessTokenClaims(fakeAccessToken({ sub: 'user-1' }))).toEqual({ sub: 'user-1' })
   })
