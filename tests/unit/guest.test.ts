@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { guestCredentials } from '../../app/utils/guest'
+import { guestCredentials, isGuestEmail } from '../../app/utils/guest'
 
 const guestEmail = 'guest@example.com'
 const guestPassword = 'look-around'
@@ -41,5 +41,23 @@ describe('guestCredentials', () => {
       email: guestEmail,
       password: '123456'
     })
+  })
+})
+
+describe('isGuestEmail', () => {
+  const credentials = { email: 'Guest@Example.com', password: guestPassword }
+
+  it('matches whatever the capitals, since Supabase stores emails in lower case', () => {
+    expect(isGuestEmail('guest@example.com', credentials)).toBe(true)
+  })
+
+  it('does not match another address, or none', () => {
+    expect(isGuestEmail('sam@example.com', credentials)).toBe(false)
+    expect(isGuestEmail(undefined, credentials)).toBe(false)
+  })
+
+  it('never matches when guest access is off', () => {
+    expect(isGuestEmail('guest@example.com', null)).toBe(false)
+    expect(isGuestEmail(undefined, null)).toBe(false)
   })
 })

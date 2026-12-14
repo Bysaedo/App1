@@ -18,6 +18,7 @@ beforeAll(() => {
     computed,
     watch,
     isDemoOrganization,
+    useGuest: () => ({ credentials: null, enabled: false }),
     navigateTo: async () => {},
     useRoute: () => ({ path: '/' }),
     useSupabaseClient: () => ({ auth: {} }),

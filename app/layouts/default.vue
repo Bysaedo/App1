@@ -14,6 +14,7 @@ const route = useRoute()
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
 const session = useSupabaseSession()
+const guest = useGuest()
 const {
   organization,
   organizationId,
@@ -29,6 +30,17 @@ const isDemo = computed(() => isDemoOrganization(organizationId.value))
 // an account switch is someone else's. Nothing names it until it is confirmed.
 const orgReady = computed(() => orgState.value === 'ready')
 const orgName = computed(() => (orgReady.value ? organization.value?.name : undefined))
+
+/**
+ * Whether this session is the guest's. The organization decides when it is
+ * known. While it is loading or its lookup failed, the email has to do: taking
+ * a guest for a real account would sign out every other guest.
+ */
+function isGuestSession(): boolean {
+  if (orgReady.value) return isDemo.value
+  const email = accessTokenClaims(session.value?.access_token)?.email ?? user.value?.email
+  return isGuestEmail(email, guest.credentials)
+}
 
 const signingOut = ref(false)
 
@@ -48,7 +60,7 @@ async function signOut() {
   try {
     // A real account signs out everywhere. All guests share one user, so for them
     // that would sign out every other guest; they end only this session.
-    await supabase.auth.signOut({ scope: isDemo.value ? 'local' : 'global' })
+    await supabase.auth.signOut({ scope: isGuestSession() ? 'local' : 'global' })
     await navigateTo('/login')
   } finally {
     signingOut.value = false

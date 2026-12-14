@@ -72,6 +72,7 @@ beforeAll(() => {
     isDemoOrganization,
     navigateTo,
     useAsyncData,
+    useGuest: () => ({ credentials: null, enabled: false }),
     useOrganization,
     useSignedInUserId,
     useState,

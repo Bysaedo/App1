@@ -17,3 +17,17 @@ export function guestCredentials(config: {
   const password = String(config.guestPassword ?? '').trim()
   return email && password ? { email, password } : null
 }
+
+/**
+ * Whether an email is the configured guest login's.
+ *
+ * A fallback for when the organization isn't known. Prefer
+ * `isDemoOrganization`, because a guest can change the login's email.
+ */
+export function isGuestEmail(
+  email: string | null | undefined,
+  credentials: GuestCredentials | null
+): boolean {
+  // Supabase stores emails in lower case, whatever the setting says.
+  return !!email && email.toLowerCase() === credentials?.email.toLowerCase()
+}
