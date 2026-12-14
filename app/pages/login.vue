@@ -12,6 +12,11 @@ const supabase = useSupabaseClient()
 const redirectInfo = useSupabaseCookieRedirect()
 const guest = useGuest()
 
+// Read once and cleared, so a later visit to this page doesn't repeat it.
+const endedFlag = useSessionEnded()
+const sessionEnded = endedFlag.value
+endedFlag.value = false
+
 const email = ref('')
 const password = ref('')
 const pending = ref(false)
@@ -61,7 +66,7 @@ function guestAuthError(err: AuthError): string {
 async function signInWith(
   credentials: { email: string; password: string },
   describeError: (err: AuthError) => string,
-  destination: (intended: string | null | undefined) => string
+  destination: (intended: string | null) => string
 ) {
   pending.value = true
   errorMessage.value = null
@@ -76,7 +81,7 @@ async function signInWith(
 
     // Where the redirect middleware interrupted someone, if it did. Reading the
     // cookie clears it.
-    await navigateTo(destination(redirectInfo.pluck()))
+    await navigateTo(destination(internalPath(redirectInfo.pluck())))
   } catch {
     // Thrown rather than returned: network down, DNS failure, bad SUPABASE_URL.
     errorMessage.value = 'Could not reach the server. Check your connection and try again.'
@@ -111,6 +116,14 @@ async function signInAsGuest() {
     <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
       <h1 class="text-lg font-semibold text-slate-900">Sign in</h1>
       <p class="mt-1 text-sm text-slate-500">Enter your details to reach your inventory.</p>
+
+      <p
+        v-if="sessionEnded"
+        role="status"
+        class="mt-4 rounded-md bg-teal-50 px-3 py-2 text-sm text-teal-700"
+      >
+        Your session ended. Sign in again to continue.
+      </p>
 
       <form class="mt-6 space-y-4" novalidate @submit.prevent="signIn">
         <div>
