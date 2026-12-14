@@ -18,12 +18,13 @@ export type CurrentOrganization = Pick<
  * nothing else. Joining through memberships from the client would re-implement,
  * in less trustworthy code, a scoping rule the database already enforces.
  *
- * The four states below are exhaustive on purpose. Callers switch on `state`
+ * The states below are exhaustive on purpose. Callers switch on `state`
  * rather than poking at the raw refs, so "signed in but not a member of
  * anything" cannot be silently rendered as "no data".
  */
 export const useOrganization = () => {
-  const user = useSupabaseUser()
+  const session = useSupabaseSession()
+  const userId = useSignedInUserId()
   const supabase = useSupabaseClient<Database>()
 
   const {
@@ -34,9 +35,9 @@ export const useOrganization = () => {
   } = useAsyncData<CurrentOrganization | null>(
     'current-organization',
     async () => {
-      // Signed out: nothing to resolve. The route middleware will already be
-      // redirecting, but returning null keeps this safe to call from anywhere.
-      if (!user.value) return null
+      // Nobody known yet: nothing to resolve. Returning null keeps this safe to
+      // call from anywhere.
+      if (!userId.value) return null
 
       const { data, error: queryError } = await supabase
         .from('organizations')
@@ -56,28 +57,30 @@ export const useOrganization = () => {
       // null resolved while signed out would persist after sign-in and every
       // page would render the "no organization" state for a valid user.
       //
-      // Watching the user's id rather than `user` avoids pointless refetches
-      // when the module swaps in a new user object on token refresh. The id is
-      // `sub`: useSupabaseUser() returns JWT claims, which have no `id`, and
-      // their type allows any property, so the compiler won't catch a mistake.
-      watch: [() => user.value?.sub]
+      // Watching the last known id rather than `user` avoids refetching when the
+      // module swaps in a new user object on token refresh, or loses the user
+      // for a moment.
+      watch: [userId]
     }
   )
 
   /**
    * 'loading' — still resolving; render nothing decisive yet. That includes not
-   *             knowing the user: just after sign-in the session arrives before
-   *             the claims, and a lookup made in that gap finds nothing.
+   *             knowing the user yet: just after sign-in the session arrives
+   *             before the claims, and a lookup made in that gap finds nothing.
+   *             Losing a user who was already known is not 'loading': the page
+   *             stays up.
+   * 'signed-out' — no user and no session. The layout sends them to login.
    * 'ready'   — organization is known and usable.
    * 'none'    — signed in, but a member of no organization. Not an error, and
    *             specifically not a reason to bounce back to login.
    * 'error'   — the lookup itself failed (offline, RLS misconfigured). Callers
    *             should offer a retry rather than pretend there is no org.
    */
-  const state = computed<'loading' | 'ready' | 'none' | 'error'>(() => {
+  const state = computed<'loading' | 'signed-out' | 'ready' | 'none' | 'error'>(() => {
     if (status.value === 'idle' || status.value === 'pending') return 'loading'
     if (error.value) return 'error'
-    if (!user.value) return 'loading'
+    if (!userId.value) return session.value ? 'loading' : 'signed-out'
     if (organization.value) return 'ready'
     return 'none'
   })

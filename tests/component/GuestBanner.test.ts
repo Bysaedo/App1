@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeAll } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import GuestBanner from '../../app/components/GuestBanner.vue'
 import AppIcon from '../../app/components/AppIcon.vue'
 import DefaultLayout from '../../app/layouts/default.vue'
@@ -16,12 +16,14 @@ beforeAll(() => {
   Object.assign(globalThis, {
     ref,
     computed,
+    watch,
     isDemoOrganization,
     navigateTo: async () => {},
     useRoute: () => ({ path: '/' }),
     useSupabaseClient: () => ({ auth: {} }),
     // Any address at all: the guest can change theirs, and the banner must not care.
     useSupabaseUser: () => ref({ email: 'changed@example.com' }),
+    useSupabaseSession: () => ref({ access_token: 'token' }),
     useOrganization: () => ({
       organization: ref(organization),
       organizationId: ref(organization?.id ?? null),

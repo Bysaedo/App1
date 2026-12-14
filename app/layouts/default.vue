@@ -6,13 +6,14 @@
  * data and owns the organization gate. Keeping the chrome prop-driven is what
  * lets /_ui render the same shell from fabricated values.
  *
- * The three non-ready organization states are handled in the content area only.
+ * The non-ready organization states are handled in the content area only.
  * The sidebar — and with it sign out — stays rendered in every one of them, so a
  * user who lands in "no organization" is never trapped in a shell with no exit.
  */
 const route = useRoute()
 const supabase = useSupabaseClient()
 const user = useSupabaseUser()
+const session = useSupabaseSession()
 const {
   organization,
   organizationId,
@@ -25,6 +26,17 @@ const {
 const isDemo = computed(() => isDemoOrganization(organizationId.value))
 
 const signingOut = ref(false)
+
+// The session ended without anyone pressing sign out here: it expired, or they
+// signed out in another tab. Losing only the user is not this; see
+// useSignedInUserId.
+watch(
+  session,
+  (current) => {
+    if (!current && !signingOut.value) void navigateTo('/login')
+  },
+  { immediate: true }
+)
 
 async function signOut() {
   signingOut.value = true
@@ -110,7 +122,7 @@ async function signOut() {
           </div>
         </div>
 
-        <slot v-else />
+        <slot v-else-if="orgState === 'ready'" />
       </main>
     </div>
   </div>

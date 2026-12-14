@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, effectScope, ref, watch, type Ref } from 'vue'
 import DefaultLayout from '../../app/layouts/default.vue'
 import AppIcon from '../../app/components/AppIcon.vue'
 import GuestBanner from '../../app/components/GuestBanner.vue'
 import { useEntityList } from '../../app/composables/useDataAccess'
 import { useOrganization } from '../../app/composables/useOrganization'
+import { useSignedInUserId } from '../../app/composables/useSignedInUserId'
 import { DEMO_ORG_ID, DEMO_ORG_NAME, isDemoOrganization } from '../../app/utils/demo'
 import { useAsyncData } from '../stubs/async-data'
 
@@ -33,10 +34,23 @@ const ORGANIZATIONS: Record<string, { id: string; name: string }> = {
 const BANNER = "You're exploring a demo with sample data"
 
 const user = ref<Claims | null>(null)
+/** The module keeps these apart: a failed token check clears only the user. */
+const session = ref<{ access_token: string } | null>(null)
+const navigateTo = vi.fn()
 
-/** The organizations query. Answers for whoever is signed in, as RLS does. */
+/** Nuxt's useState: one shared ref per key. */
+const shared = new Map<string, Ref>()
+function useState<T>(key: string, init: () => T): Ref<T> {
+  if (!shared.has(key)) shared.set(key, ref(init()) as Ref)
+  return shared.get(key) as Ref<T>
+}
+
+/** Whose token the database sees. Losing the user object does not change it. */
+let signedInAs = ''
+
+/** The organizations query. Answers for whoever holds the token, as RLS does. */
 const lookUp = vi.fn(async () => ({
-  data: user.value ? (ORGANIZATIONS[user.value.sub] ?? null) : null,
+  data: ORGANIZATIONS[signedInAs] ?? null,
   error: null
 }))
 
@@ -50,13 +64,17 @@ beforeAll(() => {
   Object.assign(globalThis, {
     ref,
     computed,
+    watch,
     isDemoOrganization,
-    navigateTo: async () => {},
+    navigateTo,
     useAsyncData,
     useOrganization,
+    useSignedInUserId,
+    useState,
     useRoute: () => ({ path: '/' }),
     useSupabaseClient: () => ({ auth: {}, from: () => query }),
-    useSupabaseUser: () => user
+    useSupabaseUser: () => user,
+    useSupabaseSession: () => session
   })
 })
 
@@ -64,14 +82,29 @@ beforeAll(() => {
 enableAutoUnmount(afterEach)
 
 beforeEach(() => {
+  shared.clear()
+  session.value = null
   user.value = null
+  signedInAs = ''
+  navigateTo.mockReset()
   lookUp.mockClear()
 })
 
+function signInAs(claims: Claims) {
+  signedInAs = claims.sub
+  session.value = { access_token: `token for ${claims.sub}` }
+  user.value = claims
+}
+
+/** A typical page, with something half-typed into it. */
+const PAGE = '<p>Page content</p><input id="count" />'
+
 async function openApp(as: Claims | null) {
-  user.value = as
+  if (as) signInAs(as)
+  // Signed in, but the claims have not arrived yet.
+  else session.value = { access_token: 'token' }
   const layout = mount(DefaultLayout, {
-    slots: { default: '<p>Page content</p>' },
+    slots: { default: PAGE },
     global: {
       components: { GuestBanner, AppIcon },
       stubs: { AppMobileNav: true, AppSidebar: true }
@@ -86,7 +119,7 @@ describe('switching account while the app is open', () => {
     const layout = await openApp(GUEST)
     expect(layout.text()).toContain(BANNER)
 
-    user.value = MANAGER
+    signInAs(MANAGER)
     await flushPromises()
 
     expect(lookUp).toHaveBeenCalledTimes(2)
@@ -98,7 +131,7 @@ describe('switching account while the app is open', () => {
     const layout = await openApp(MANAGER)
     expect(layout.text()).not.toContain(BANNER)
 
-    user.value = GUEST
+    signInAs(GUEST)
     await flushPromises()
 
     expect(layout.text()).toContain(BANNER)
@@ -114,13 +147,97 @@ describe('switching account while the app is open', () => {
   })
 })
 
+describe('losing the user while a page is open', () => {
+  async function openAndType(as: Claims) {
+    const layout = await openApp(as)
+    const input = layout.find<HTMLInputElement>('#count').element
+    input.value = '7.5'
+    return { layout, input }
+  }
+
+  it('keeps the page, and what was typed, while the session is still there', async () => {
+    const { layout, input } = await openAndType(GUEST)
+
+    // A network blip while the token is checked: user gone, session intact.
+    user.value = null
+    await flushPromises()
+    expect(layout.find('#count').element).toBe(input)
+    expect(input.value).toBe('7.5')
+    expect(layout.text()).toContain(BANNER)
+
+    user.value = { ...GUEST, exp: 2 }
+    await flushPromises()
+    expect(layout.find('#count').element).toBe(input)
+    expect(input.value).toBe('7.5')
+    expect(lookUp).toHaveBeenCalledTimes(1)
+    expect(navigateTo).not.toHaveBeenCalled()
+  })
+
+  it('survives part of the page asking for the organization meanwhile', async () => {
+    const { layout, input } = await openAndType(GUEST)
+    user.value = null
+    await flushPromises()
+
+    // Outside a component, so it needs a scope of its own to be cleaned up.
+    const scope = effectScope()
+    const late = scope.run(() => useOrganization())!
+    user.value = GUEST
+    await flushPromises()
+
+    expect(late.state.value).toBe('ready')
+    expect(layout.find('#count').element).toBe(input)
+    scope.stop()
+  })
+
+  it('goes to login when the session is gone', async () => {
+    const { layout } = await openAndType(MANAGER)
+
+    session.value = null
+    user.value = null
+    await flushPromises()
+
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/login')
+    expect(layout.text()).not.toContain('No organization yet')
+  })
+
+  it.each([
+    ['directly', false],
+    ['after a gap with no user', true]
+  ])('throws the page away when a different user arrives %s', async (_how, gap) => {
+    const { layout, input } = await openAndType(GUEST)
+
+    if (gap) {
+      user.value = null
+      await flushPromises()
+    }
+
+    // Hold the lookup open, to see the screen before the answer arrives.
+    let answer = () => {}
+    lookUp.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return { data: ORGANIZATIONS[MANAGER.sub]!, error: null }
+    })
+    signInAs(MANAGER)
+    await flushPromises()
+    expect(layout.text()).not.toContain('Page content')
+
+    answer()
+    await flushPromises()
+    expect(lookUp).toHaveBeenCalledTimes(2)
+    expect(layout.text()).not.toContain(BANNER)
+    const fresh = layout.find<HTMLInputElement>('#count').element
+    expect(fresh).not.toBe(input)
+    expect(fresh.value).toBe('')
+  })
+})
+
 describe('landing in the app straight after signing in', () => {
   // The session arrives before the claims do, so the app can open with no user
   // for a moment. The first lookup then finds nothing.
   it('finds the organization once the user is known', async () => {
     const layout = await openApp(null)
 
-    user.value = GUEST
+    signInAs(GUEST)
     await flushPromises()
 
     expect(layout.text()).not.toContain('No organization yet')
@@ -140,8 +257,8 @@ describe('landing in the app straight after signing in', () => {
 
 describe('useEntityList', () => {
   it('fetches again for a new user, but not for a new token', async () => {
-    user.value = GUEST
-    const fetcher = vi.fn(async () => [`row for ${user.value!.sub}`])
+    signInAs(GUEST)
+    const fetcher = vi.fn(async () => [`row for ${signedInAs}`])
     const { data } = useEntityList('rows', fetcher)
     await flushPromises()
     expect(data.value).toEqual(['row for guest-user'])
@@ -150,7 +267,12 @@ describe('useEntityList', () => {
     await flushPromises()
     expect(fetcher).toHaveBeenCalledTimes(1)
 
-    user.value = MANAGER
+    // A blip must not empty the list under someone reading it.
+    user.value = null
+    await flushPromises()
+    expect(data.value).toEqual(['row for guest-user'])
+
+    signInAs(MANAGER)
     await flushPromises()
     expect(data.value).toEqual(['row for venue-user'])
   })

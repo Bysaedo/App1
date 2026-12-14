@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import DefaultLayout from '../../app/layouts/default.vue'
 import { isDemoOrganization } from '../../app/utils/demo'
 
@@ -12,11 +12,13 @@ beforeAll(() => {
   Object.assign(globalThis, {
     ref,
     computed,
+    watch,
     isDemoOrganization,
     navigateTo,
     useRoute: () => ({ path: '/' }),
     useSupabaseClient: () => ({ auth: { signOut } }),
     useSupabaseUser: () => ref({ sub: 'guest-user' }),
+    useSupabaseSession: () => ref({ access_token: 'token' }),
     useOrganization: () => ({
       organization: ref(null),
       organizationId: ref(null),
