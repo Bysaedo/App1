@@ -161,6 +161,15 @@ describe('continuing as a guest', () => {
     expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/')
   })
 
+  it('goes home even if another account was sent away from a page', async () => {
+    pluck.mockReturnValue('/inventory/a-venue-product')
+    await continueAsGuest()
+
+    expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/')
+    // Cleared as well as ignored, so it can't surprise whoever signs in next.
+    expect(pluck).toHaveBeenCalledOnce()
+  })
+
   it('ignores anything typed in the form', async () => {
     const wrapper = mountPage()
     await wrapper.find('#email').setValue('sam@example.com')

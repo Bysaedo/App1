@@ -60,7 +60,8 @@ function guestAuthError(err: AuthError): string {
 
 async function signInWith(
   credentials: { email: string; password: string },
-  describeError: (err: AuthError) => string
+  describeError: (err: AuthError) => string,
+  destination: (intended: string | null | undefined) => string
 ) {
   pending.value = true
   errorMessage.value = null
@@ -73,10 +74,9 @@ async function signInWith(
       return
     }
 
-    // Return the user to wherever the redirect middleware interrupted them,
-    // falling back to home. Reading the cookie clears it.
-    const intended = redirectInfo.pluck()
-    await navigateTo(intended || '/')
+    // Where the redirect middleware interrupted someone, if it did. Reading the
+    // cookie clears it.
+    await navigateTo(destination(redirectInfo.pluck()))
   } catch {
     // Thrown rather than returned: network down, DNS failure, bad SUPABASE_URL.
     errorMessage.value = 'Could not reach the server. Check your connection and try again.'
@@ -86,13 +86,18 @@ async function signInWith(
 }
 
 function signIn() {
-  return signInWith({ email: email.value.trim(), password: password.value }, friendlyAuthError)
+  return signInWith(
+    { email: email.value.trim(), password: password.value },
+    friendlyAuthError,
+    (intended) => intended || '/'
+  )
 }
 
 async function signInAsGuest() {
   if (!guest.credentials) return
   guestPending.value = true
-  await signInWith(guest.credentials, guestAuthError)
+  // Always home: the saved page may belong to another account on this browser.
+  await signInWith(guest.credentials, guestAuthError, () => '/')
   guestPending.value = false
 }
 </script>
