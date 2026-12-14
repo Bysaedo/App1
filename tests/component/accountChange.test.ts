@@ -4,6 +4,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { computed, effectScope, ref, watch, type Ref } from 'vue'
 import DefaultLayout from '../../app/layouts/default.vue'
 import AppIcon from '../../app/components/AppIcon.vue'
+import AppMobileNav from '../../app/components/AppMobileNav.vue'
 import AppSidebar from '../../app/components/AppSidebar.vue'
 import GuestBanner from '../../app/components/GuestBanner.vue'
 import { useEntityList } from '../../app/composables/useDataAccess'
@@ -133,7 +134,7 @@ async function openApp(as: Claims | null) {
   const layout = mount(DefaultLayout, {
     slots: { default: PAGE },
     global: {
-      components: { GuestBanner, AppIcon, AppSidebar },
+      components: { GuestBanner, AppIcon, AppMobileNav, AppSidebar },
       stubs: { AppMobileNav: true, AppSidebar: true }
     }
   })
@@ -348,6 +349,58 @@ describe('when the check that says who is signed in fails', () => {
 
     expect(layout.find('#count').element).toBe(input)
     expect(lookUp).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the email in the navigation', () => {
+  /** What the sidebar and the mobile menu each show. */
+  const shownEmails = (layout: Awaited<ReturnType<typeof openApp>>) =>
+    [AppSidebar, AppMobileNav].map((nav) => layout.findComponent(nav).props('userEmail'))
+
+  it('never shows the old email once the session is someone else', async () => {
+    const layout = await openApp(GUEST)
+    expect(shownEmails(layout)).toEqual([GUEST.email, GUEST.email])
+
+    // The session has changed, but the check has not answered yet, so the app
+    // still holds the old user.
+    const answer = holdNextLookup()
+    signedInAs = MANAGER.sub
+    session.value = { access_token: fakeAccessToken(MANAGER) }
+    await flushPromises()
+    expect(shownEmails(layout)).toEqual([undefined, undefined])
+
+    // The organization can be known before the user is.
+    answer()
+    await flushPromises()
+    expect(shownOrganization(layout)).toBe('The Venue')
+    expect(shownEmails(layout)).toEqual([undefined, undefined])
+
+    user.value = MANAGER
+    await flushPromises()
+    expect(shownEmails(layout)).toEqual([MANAGER.email, MANAGER.email])
+  })
+
+  it('is left out of "No organization yet" too, until it is known', async () => {
+    const layout = await openApp(GUEST)
+    const newcomer = { sub: 'new-user', email: 'new@example.com', exp: 1 }
+
+    signedInAs = newcomer.sub
+    session.value = { access_token: fakeAccessToken(newcomer) }
+    await flushPromises()
+    // Nobody has answered for the newcomer, so the app still holds the guest.
+    expect(layout.text()).toContain("You're signed in, but")
+    expect(layout.text()).not.toContain(GUEST.email)
+
+    user.value = newcomer
+    await flushPromises()
+    expect(layout.text()).toContain("You're signed in as new@example.com, but")
+  })
+
+  it('stays when the same user gets a new token', async () => {
+    const layout = await openApp(GUEST)
+    session.value = { access_token: fakeAccessToken({ ...GUEST, exp: 2 }) }
+    await flushPromises()
+    expect(shownEmails(layout)).toEqual([GUEST.email, GUEST.email])
   })
 })
 

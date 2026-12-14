@@ -35,6 +35,10 @@ const isDemo = computed(() => isDemoOrganization(organizationId.value))
 const orgReady = computed(() => orgState.value === 'ready')
 const orgName = computed(() => (orgReady.value ? organization.value?.name : undefined))
 
+// The same for the email: after a switch the old user stays until the new one
+// has been checked, which can take longer than finding the organization.
+const userEmail = computed(() => (user.value?.sub === userId.value ? user.value?.email : undefined))
+
 /**
  * Whether a session is the guest's. The organization decides when it is known
  * and was looked up for this session's user. Otherwise the email has to do:
@@ -92,7 +96,7 @@ async function signOut() {
     <AppMobileNav
       :current-path="route.path"
       :org-name="orgName"
-      :user-email="user?.email"
+      :user-email="userEmail"
       :signing-out="signingOut"
       @sign-out="signOut"
     />
@@ -101,7 +105,7 @@ async function signOut() {
       <AppSidebar
         :current-path="route.path"
         :org-name="orgName"
-        :user-email="user?.email"
+        :user-email="userEmail"
         :signing-out="signingOut"
         @sign-out="signOut"
       />
@@ -148,8 +152,8 @@ async function signOut() {
             <div>
               <h1 class="text-base font-semibold text-slate-900">No organization yet</h1>
               <p class="mt-1 text-sm text-slate-600">
-                You're signed in as {{ user?.email }}, but this account isn't linked to an
-                organization yet — so there's no inventory to show.
+                You're signed in{{ userEmail ? ` as ${userEmail}` : '' }}, but this account isn't
+                linked to an organization yet — so there's no inventory to show.
               </p>
               <p class="mt-2 text-sm text-slate-500">
                 Once a membership is added for this account, your inventory will appear here.
