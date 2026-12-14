@@ -114,6 +114,30 @@ describe('switching account while the app is open', () => {
   })
 })
 
+describe('landing in the app straight after signing in', () => {
+  // The session arrives before the claims do, so the app can open with no user
+  // for a moment. The first lookup then finds nothing.
+  it('finds the organization once the user is known', async () => {
+    const layout = await openApp(null)
+
+    user.value = GUEST
+    await flushPromises()
+
+    expect(layout.text()).not.toContain('No organization yet')
+    expect(layout.text()).toContain('Page content')
+  })
+
+  it('does not say "No organization yet" while the user is still unknown', async () => {
+    const layout = await openApp(null)
+    expect(layout.text()).not.toContain('No organization yet')
+  })
+
+  it('still says so for someone who really has no organization', async () => {
+    const layout = await openApp({ sub: 'new-user', email: 'new@example.com', exp: 1 })
+    expect(layout.text()).toContain('No organization yet')
+  })
+})
+
 describe('useEntityList', () => {
   it('fetches again for a new user, but not for a new token', async () => {
     user.value = GUEST

@@ -65,7 +65,9 @@ export const useOrganization = () => {
   )
 
   /**
-   * 'loading' — still resolving; render nothing decisive yet.
+   * 'loading' — still resolving; render nothing decisive yet. That includes not
+   *             knowing the user: just after sign-in the session arrives before
+   *             the claims, and a lookup made in that gap finds nothing.
    * 'ready'   — organization is known and usable.
    * 'none'    — signed in, but a member of no organization. Not an error, and
    *             specifically not a reason to bounce back to login.
@@ -75,6 +77,7 @@ export const useOrganization = () => {
   const state = computed<'loading' | 'ready' | 'none' | 'error'>(() => {
     if (status.value === 'idle' || status.value === 'pending') return 'loading'
     if (error.value) return 'error'
+    if (!user.value) return 'loading'
     if (organization.value) return 'ready'
     return 'none'
   })
